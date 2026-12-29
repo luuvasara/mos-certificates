@@ -11,7 +11,7 @@
     </div>
     <template v-if="!done && verdict(report) !== 'refused'">
       <v-btn :color="verdict(report) === 'confirm' ? 'warning' : 'primary'" :variant="verdict(report) === 'confirm' ? 'outlined' : 'elevated'"
-        :loading="busy" :disabled="busy" @click="$emit('use', verdict(report) === 'confirm')">
+        :loading="busy" :disabled="waiting" @click="$emit('use', verdict(report) === 'confirm')">
         <template v-if="verdict(report) === 'confirm'"><v-icon start icon="mdi-alert-circle" /><span class="text-high-emphasis">Use it anyway</span></template>
         <template v-else>Use this certificate</template>
       </v-btn>
@@ -23,6 +23,6 @@
 <script setup>
 import { ends, verdict } from './view.js';
 
-defineProps({ report: Object, done: String, busy: Boolean });
+defineProps({ report: Object, done: String, busy: Boolean, waiting: Boolean });
 defineEmits(['use']);
 </script>

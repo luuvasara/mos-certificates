@@ -110,11 +110,23 @@ func (e *Env) UseUpload(inUse string, confirmed bool) (Report, error) {
 	return r, e.Discard()
 }
 
-func (e *Env) folderFiles() ([][]byte, error) {
+// folderSource is where a certificate is taken from in a folder.
+type folderSource struct {
+	Folder   string `json:"folder"`
+	CertFile string `json:"cert_file"`
+	KeyFile  string `json:"key_file"`
+}
+
+// chosenFolder is what the page saved.
+func (e *Env) chosenFolder() (folderSource, error) {
 	s, err := e.ReadSettings()
 	if err != nil {
-		return nil, fmt.Errorf("the settings cannot be read: %w", err)
+		return folderSource{}, fmt.Errorf("the settings cannot be read: %w", err)
 	}
+	return folderSource{s.Folder, s.CertFile, s.KeyFile}, nil
+}
+
+func folderFiles(s folderSource) ([][]byte, error) {
 	if !filepath.IsAbs(s.Folder) {
 		return nil, errors.New("no folder is set: give the full path, ex. /mnt/cache/certificates")
 	}
@@ -137,7 +149,11 @@ func (e *Env) folderFiles() ([][]byte, error) {
 
 // CheckFolder looks at the folder's files and changes nothing.
 func (e *Env) CheckFolder(inUse string) (Report, error) {
-	in, err := e.folderFiles()
+	from, err := e.chosenFolder()
+	if err != nil {
+		return Report{}, err
+	}
+	in, err := folderFiles(from)
 	if err != nil {
 		return Report{}, err
 	}
@@ -147,7 +163,11 @@ func (e *Env) CheckFolder(inUse string) (Report, error) {
 
 // UseFolder installs from the folder and keeps looking at it.
 func (e *Env) UseFolder(inUse string, confirmed bool) (Report, error) {
-	in, err := e.folderFiles()
+	from, err := e.chosenFolder()
+	if err != nil {
+		return Report{}, err
+	}
+	in, err := folderFiles(from)
 	if err != nil {
 		return Report{}, err
 	}
@@ -159,7 +179,7 @@ func (e *Env) UseFolder(inUse string, confirmed bool) (Report, error) {
 		return r, err
 	}
 	s := e.state()
-	s.FolderChecked, s.FolderProblem = e.Now(), ""
+	s.From, s.FolderChecked, s.FolderProblem = from, e.Now(), ""
 	return r, e.saveState(s)
 }
 
@@ -173,7 +193,7 @@ func (e *Env) refreshFolder(s *State) {
 		}
 		s.FolderProblem = text
 	}
-	in, err := e.folderFiles()
+	in, err := folderFiles(s.From)
 	if err != nil {
 		problem(err.Error())
 		return

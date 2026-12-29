@@ -71,3 +71,27 @@ test('the restore confirmation cannot be pressed while something else runs', () 
   const button = page.split('<v-btn').find((b) => b.includes('@click="restore"'));
   assert.match(button, /:disabled="!!busy"/);
 });
+
+const source = (name) => readFileSync(new URL(`../src/${name}`, import.meta.url), 'utf8');
+
+test('nothing that is checked can be changed while something runs', () => {
+  const page = source('Plugin.vue');
+  const controls = page.match(/<v-(tab|text-field|textarea|file-input)\s[^\n]*/g).filter((c) => !c.includes('v-model="warnDays"'));
+  assert.equal(controls.length, 16);
+  for (const c of controls) assert.match(c, /:disabled="!!busy"/, c);
+});
+
+test('one action at a time, and the source is read before the first wait', () => {
+  const page = source('Plugin.vue');
+  assert.match(page, /async function act\(what, work\) \{\n  if \(busy\.value\) return;/);
+  const use = page.slice(page.indexOf('function use(anyway)'), page.indexOf('const request ='));
+  assert.match(use, /const from = tab\.value;/);
+  assert.doesNotMatch(use.slice(use.indexOf('await stage(')), /tab\.value/);
+  for (const line of page.match(/<Report [^\n]*/g)) assert.match(line, /:waiting="!!busy"/);
+  assert.match(source('Report.vue'), /:disabled="waiting"/);
+});
+
+test('other names drop what was found for the earlier ones', () => {
+  const field = source('Plugin.vue').match(/<v-text-field [^\n]*v-model="extra"[^\n]*/)[0];
+  assert.match(field, /@update:model-value="localReport = null; localDone = ''"/);
+});

@@ -66,6 +66,7 @@ internal/cert/fetch.go~~e.Now().Year() >= earliestNow && ~~
 internal/cert/fetch.go~~s.FetchFails >= fetchFails {~~s.FetchFails >= 1 {
 internal/cert/fetch.go~~if s.FetchFails > 0 {~~if false {
 internal/cert/store.go~~if mode != ModeFetch {\n\t\treturn removeIfThere~~if false {\n\t\treturn removeIfThere
+internal/cert/source.go~~in, err := folderFiles(s.From)~~now, _ := e.chosenFolder()\n\tin, err := folderFiles(now)
 internal/cert/check_run.go~~if e.Busy != nil && e.Busy() {~~if false {
 internal/cert/check_run.go~~byMOS := e.signedByMOS(leaf) &&~~byMOS := e.isMOS(leaf) &&
 internal/cert/check_run.go~~if s.Unproven != "" || err == nil~~if err == nil

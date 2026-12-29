@@ -52,23 +52,23 @@
       </v-card-title>
       <v-card-text>
         <v-tabs v-model="tab" density="compact" class="mb-3">
-          <v-tab value="upload">Upload</v-tab>
-          <v-tab value="paste">Paste</v-tab>
-          <v-tab value="folder">From a folder</v-tab>
-          <v-tab value="fetch">From a certificate manager</v-tab>
+          <v-tab value="upload" :disabled="!!busy">Upload</v-tab>
+          <v-tab value="paste" :disabled="!!busy">Paste</v-tab>
+          <v-tab value="folder" :disabled="!!busy">From a folder</v-tab>
+          <v-tab value="fetch" :disabled="!!busy">From a certificate manager</v-tab>
         </v-tabs>
         <div v-if="tab === 'upload'">
           <Field label="Certificate and key files" note="Choose them together, ex. fullchain.pem and privkey.pem. PEM text, the key without a password. The server keeps them in memory until used.">
-            <v-file-input v-model="files" multiple density="compact" hide-details show-size aria-label="Certificate and key files" @update:model-value="report = null" />
+            <v-file-input :disabled="!!busy" v-model="files" multiple density="compact" hide-details show-size aria-label="Certificate and key files" @update:model-value="report = null" />
           </Field>
           <v-btn class="mt-3" variant="tonal" :loading="busy === 'check'" :disabled="!!busy" @click="check">Check</v-btn>
         </div>
         <div v-else-if="tab === 'paste'">
           <Field label="Certificate with its chain" note="Your certificate first, then the authority's intermediate certificates, each from -----BEGIN CERTIFICATE----- to the end line.">
-            <v-textarea v-model="chain" rows="5" density="compact" hide-details spellcheck="false" autocomplete="off" aria-label="Certificate with its chain" @update:model-value="report = null" />
+            <v-textarea :disabled="!!busy" v-model="chain" rows="5" density="compact" hide-details spellcheck="false" autocomplete="off" aria-label="Certificate with its chain" @update:model-value="report = null" />
           </Field>
           <Field label="Private key" note="Without a password. It shows as dots, so that nobody reads it off the screen, is emptied from this box once in use and never shown again.">
-            <v-textarea v-model="key" style="-webkit-text-security: disc" rows="5" density="compact" hide-details spellcheck="false" autocomplete="off" aria-label="Private key" @update:model-value="report = null" />
+            <v-textarea :disabled="!!busy" v-model="key" style="-webkit-text-security: disc" rows="5" density="compact" hide-details spellcheck="false" autocomplete="off" aria-label="Private key" @update:model-value="report = null" />
           </Field>
           <v-btn class="mt-3" variant="tonal" :loading="busy === 'check'" :disabled="!!busy" @click="check">Check</v-btn>
         </div>
@@ -76,37 +76,37 @@
           <div class="mb-1">The server fetches certificate and key itself, once a day, and uses a new one when it changed. Made for
             <a href="https://www.certwarden.com/" target="_blank" rel="noopener">Cert Warden</a>; any server that answers two https addresses with PEM text works.</div>
           <Field label="Certificate address" note="ex. https://certwarden.example.org/certwarden/api/v1/download/certificates/nas, where nas is the certificate's name in Cert Warden. The answer holds the whole chain.">
-            <v-text-field v-model="fetch.cert_url" density="compact" hide-details spellcheck="false" autocomplete="off" aria-label="Certificate address" @update:model-value="report = null" />
+            <v-text-field :disabled="!!busy" v-model="fetch.cert_url" density="compact" hide-details spellcheck="false" autocomplete="off" aria-label="Certificate address" @update:model-value="report = null" />
           </Field>
           <Field label="Certificate API key" :note="keyNote(status?.fetch?.cert_key_hint, 'the certificate')">
-            <v-text-field v-model="fetch.cert_api_key" type="password" density="compact" hide-details autocomplete="off" aria-label="Certificate API key" @update:model-value="report = null" />
+            <v-text-field :disabled="!!busy" v-model="fetch.cert_api_key" type="password" density="compact" hide-details autocomplete="off" aria-label="Certificate API key" @update:model-value="report = null" />
           </Field>
           <Field label="Private key address" note="ex. https://certwarden.example.org/certwarden/api/v1/download/privatekeys/nas, where nas is the private key's name in Cert Warden.">
-            <v-text-field v-model="fetch.key_url" density="compact" hide-details spellcheck="false" autocomplete="off" aria-label="Private key address" @update:model-value="report = null" />
+            <v-text-field :disabled="!!busy" v-model="fetch.key_url" density="compact" hide-details spellcheck="false" autocomplete="off" aria-label="Private key address" @update:model-value="report = null" />
           </Field>
           <Field label="Private key API key" :note="keyNote(status?.fetch?.key_key_hint, 'the private key')">
-            <v-text-field v-model="fetch.key_api_key" type="password" density="compact" hide-details autocomplete="off" aria-label="Private key API key" @update:model-value="report = null" />
+            <v-text-field :disabled="!!busy" v-model="fetch.key_api_key" type="password" density="compact" hide-details autocomplete="off" aria-label="Private key API key" @update:model-value="report = null" />
           </Field>
           <Field label="Own authority (optional)" note="Only when the manager's address is signed by an authority of your own: its certificate, from -----BEGIN CERTIFICATE----- to the end line. Public authorities are known already. There is no switch to skip the check.">
-            <v-textarea v-model="fetch.ca" rows="3" density="compact" hide-details spellcheck="false" autocomplete="off" aria-label="Own authority" @update:model-value="report = null" />
+            <v-textarea :disabled="!!busy" v-model="fetch.ca" rows="3" density="compact" hide-details spellcheck="false" autocomplete="off" aria-label="Own authority" @update:model-value="report = null" />
           </Field>
           <div class="text-caption mt-2">Both API keys are kept on the USB stick, where files have no permissions: whoever holds the stick can read them, and with them fetch your private key.</div>
           <v-btn class="mt-3" variant="tonal" :loading="busy === 'check'" :disabled="!!busy" @click="check">Fetch and check</v-btn>
         </div>
         <div v-else>
           <Field label="Folder" note="A folder on this server where something else puts renewed certificates, ex. /mnt/cache/certificates. Looking there every hour wakes a sleeping disk: a pool on SSD is better.">
-            <v-text-field v-model="folder.folder" density="compact" hide-details aria-label="Folder" @update:model-value="report = null" />
+            <v-text-field :disabled="!!busy" v-model="folder.folder" density="compact" hide-details aria-label="Folder" @update:model-value="report = null" />
           </Field>
           <Field label="Certificate file" note="The file with the certificate and its chain, ex. fullchain.pem (certbot and lego write chains like this).">
-            <v-text-field v-model="folder.cert_file" density="compact" hide-details aria-label="Certificate file" @update:model-value="report = null" />
+            <v-text-field :disabled="!!busy" v-model="folder.cert_file" density="compact" hide-details aria-label="Certificate file" @update:model-value="report = null" />
           </Field>
           <Field label="Key file" note="ex. privkey.pem. Keep the folder readable by root only.">
-            <v-text-field v-model="folder.key_file" density="compact" hide-details aria-label="Key file" @update:model-value="report = null" />
+            <v-text-field :disabled="!!busy" v-model="folder.key_file" density="compact" hide-details aria-label="Key file" @update:model-value="report = null" />
           </Field>
           <v-btn class="mt-3" variant="tonal" :loading="busy === 'check'" :disabled="!!busy" @click="check">Save and check</v-btn>
         </div>
         <div v-if="problem" class="text-error mt-2" role="alert">{{ problem }}</div>
-        <Report :report="report" :done="done" :busy="busy === 'use'" @use="use" />
+        <Report :report="report" :done="done" :busy="busy === 'use'" :waiting="!!busy" @use="use" />
       </v-card-text>
     </v-card>
 
@@ -119,7 +119,7 @@
         <div class="mb-2">Unlike MOS's own, it holds every name and address of this server, and it is renewed by itself.</div>
         <Field label="More names or addresses" note="Names your network gives this server that it does not know itself, ex. nas.home.arpa or a VPN address. Separate with commas.">
           <div class="d-flex align-center ga-2">
-            <v-text-field v-model="extra" density="compact" hide-details aria-label="More names or addresses" />
+            <v-text-field :disabled="!!busy" v-model="extra" density="compact" hide-details aria-label="More names or addresses" @update:model-value="localReport = null; localDone = ''" />
             <v-btn size="small" variant="tonal" :disabled="!!busy" @click="preview">Show names</v-btn>
           </div>
         </Field>
@@ -128,7 +128,7 @@
         </div>
         <v-btn class="mt-3" color="primary" :loading="busy === 'local'" :disabled="!!busy" @click="useLocal(false)">Make and use</v-btn>
         <div class="text-caption mt-1">Made again by itself before it ends and when this server gets a new address. It lasts 397 days.</div>
-        <Report :report="localReport" :done="localDone" :busy="busy === 'local'" @use="useLocal" />
+        <Report :report="localReport" :done="localDone" :busy="busy === 'local'" :waiting="!!busy" @use="useLocal" />
 
         <h3 class="text-subtitle-1 mt-4">Trust it on your devices</h3>
         <div v-if="status?.root">Root certificate “{{ status.root.subject }}”, ends {{ day(status.root.not_after) }}<br>
@@ -214,6 +214,7 @@ async function refresh() {
 
 // One action at a time, with its error on top.
 async function act(what, work) {
+  if (busy.value) return; // one at a time: its inputs stay as they were checked
   busy.value = what;
   error.value = '';
   try {
@@ -252,8 +253,9 @@ function check() {
 function use(anyway) {
   act('use', async () => {
     const extraArgs = anyway ? ['anyway'] : [];
-    if (tab.value !== 'folder') await stage(tab.value === 'fetch' ? request() : uploadList()); // unused uploads are removed after 10 minutes
-    const r = await certs({ folder: 'use-folder', fetch: 'use-fetch' }[tab.value] || 'use-upload', host, ...extraArgs);
+    const from = tab.value;
+    if (from !== 'folder') await stage(from === 'fetch' ? request() : uploadList()); // unused uploads are removed after 10 minutes
+    const r = await certs({ folder: 'use-folder', fetch: 'use-fetch' }[from] || 'use-upload', host, ...extraArgs);
     report.value = r;
     if (verdict(r) === 'ready' || (anyway && r.ok)) {
       done.value = 'In use. Reload this page to have your browser look at it.';

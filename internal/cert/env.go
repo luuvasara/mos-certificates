@@ -61,11 +61,13 @@ type State struct {
 	Noticed       []string  `json:"noticed,omitempty"`
 	FolderChecked time.Time `json:"folder_checked,omitzero"`
 	FolderProblem string    `json:"folder_problem,omitempty"`
-	Unproven      string    `json:"unproven,omitempty"` // put back, not yet seen served: what to say then
-	FetchTried    time.Time `json:"fetch_tried,omitzero"`
-	FetchOK       time.Time `json:"fetch_ok,omitzero"`
-	FetchFails    int       `json:"fetch_fails,omitempty"` // tries in a row
-	FetchProblem  string    `json:"fetch_problem,omitempty"`
+	// The folder that "Use" took from: the settings hold what was last looked at.
+	From         folderSource `json:"folder_in_use,omitzero"`
+	Unproven     string       `json:"unproven,omitempty"` // put back, not yet seen served: what to say then
+	FetchTried   time.Time    `json:"fetch_tried,omitzero"`
+	FetchOK      time.Time    `json:"fetch_ok,omitzero"`
+	FetchFails   int          `json:"fetch_fails,omitempty"` // tries in a row
+	FetchProblem string       `json:"fetch_problem,omitempty"`
 }
 
 // step marks a place where a test build can stop the program, as a cut power or
