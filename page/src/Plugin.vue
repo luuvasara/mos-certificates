@@ -1,9 +1,9 @@
 <template>
   <v-container class="pa-0">
-    <v-alert v-if="error" type="error" variant="tonal" class="mb-4">{{ error }}</v-alert>
+    <v-alert v-if="error" type="error" variant="tonal" class="mb-4"><span class="text-high-emphasis">{{ error }}</span></v-alert>
     <v-alert v-if="!secure" type="warning" variant="tonal" class="mb-4">
-      This page is open without HTTPS: a private key you upload or paste would cross your network readable. Switch HTTPS on
-      under Settings, System first, or use “This server's own certificate” or a folder, which send no key.
+      <span class="text-high-emphasis">This page is open without HTTPS: a private key you upload or paste would cross your network readable. Switch HTTPS on
+      under Settings, System first, or use “This server's own certificate” or a folder, which send no key.</span>
     </v-alert>
 
     <v-card class="mb-4">
@@ -13,14 +13,17 @@
       </v-card-title>
       <v-card-text class="text-break">
         <template v-if="status?.served">
-          <v-alert v-if="!status.https" type="info" variant="tonal" density="compact" class="mb-2">HTTPS is switched off in MOS: the certificate is stored and used once you switch it on.</v-alert>
-          <v-alert v-if="!status.covered" type="warning" variant="tonal" density="compact" class="mb-2">It is not for {{ host }}, the name this page is open by, so your browser warns.</v-alert>
-          <v-alert v-if="status.folder_problem" type="warning" variant="tonal" density="compact" class="mb-2">The folder's certificate was not taken: {{ status.folder_problem }}</v-alert>
-          <v-alert v-for="p in status.problems" :key="p" type="warning" variant="tonal" density="compact" class="mb-2">{{ p }}</v-alert>
+          <v-alert v-if="!status.https" type="info" variant="tonal" density="compact" class="mb-2"><span class="text-high-emphasis">HTTPS is switched off in MOS: the certificate is stored and used once you switch it on.</span></v-alert>
+          <v-alert v-if="!status.covered" type="warning" variant="tonal" density="compact" class="mb-2"><span class="text-high-emphasis">This certificate is not for {{ host }}, the address you opened this page with, so your browser warns.</span></v-alert>
+          <v-alert v-if="status.folder_problem" type="warning" variant="tonal" density="compact" class="mb-2"><span class="text-high-emphasis">The folder's certificate was not taken: {{ status.folder_problem }}</span></v-alert>
+          <v-alert v-for="p in status.problems" :key="p" type="warning" variant="tonal" density="compact" class="mb-2"><span class="text-high-emphasis">{{ p }}</span></v-alert>
           <div><strong>{{ modes[status.mode] }}</strong></div>
           <div>Names: {{ status.served.names.join(', ') || 'none' }}</div>
           <div>Issued by {{ status.served.issuer }}, {{ status.served.key_type }}</div>
-          <div>Ends <v-chip size="small" variant="tonal" :color="ends(status.served, status.settings.warn_days).color">{{ ends(status.served, status.settings.warn_days).text }}</v-chip></div>
+          <div>Ends <v-chip size="small" variant="tonal" :color="ends(status.served, status.settings.warn_days).color">
+            <v-icon v-if="ends(status.served, status.settings.warn_days).color" start icon="mdi-alert-circle" />
+            <span class="text-high-emphasis">{{ ends(status.served, status.settings.warn_days).text }}</span>
+          </v-chip></div>
           <div v-if="status.missing.length">Not in it: {{ status.missing.join(', ') }}</div>
           <div class="text-caption text-medium-emphasis">SHA-256 {{ status.served.fingerprint }}<br>{{ status.source }}</div>
         </template>
@@ -39,7 +42,7 @@
     <v-card class="mb-4">
       <v-card-title class="text-wrap">
         Use my own certificate
-        <Help text="For a certificate from a public or company certificate authority. It is checked first: key, chain, dates and names. Nothing changes before you press Use." />
+        <Help text="For a certificate from a public or company certificate authority. It is checked first: key, chain, dates and names. What a browser may object to is shown and you decide; nothing changes before you press Use." />
       </v-card-title>
       <v-card-text>
         <v-tabs v-model="tab" density="compact" class="mb-3">
@@ -57,8 +60,8 @@
           <Field label="Certificate with its chain" note="Your certificate first, then the authority's intermediate certificates, each from -----BEGIN CERTIFICATE----- to the end line.">
             <v-textarea v-model="chain" rows="5" density="compact" hide-details spellcheck="false" autocomplete="off" aria-label="Certificate with its chain" @update:model-value="report = null" />
           </Field>
-          <Field label="Private key" note="Without a password. It is emptied from this box once in use, and never shown again.">
-            <v-textarea v-model="key" rows="5" density="compact" hide-details spellcheck="false" autocomplete="off" aria-label="Private key" @update:model-value="report = null" />
+          <Field label="Private key" note="Without a password. It shows as dots, so that nobody reads it off the screen, is emptied from this box once in use and never shown again.">
+            <v-textarea v-model="key" style="-webkit-text-security: disc" rows="5" density="compact" hide-details spellcheck="false" autocomplete="off" aria-label="Private key" @update:model-value="report = null" />
           </Field>
           <v-btn class="mt-3" variant="tonal" :loading="busy === 'check'" :disabled="!!busy" @click="check">Check</v-btn>
         </div>
@@ -85,6 +88,7 @@
         <Help text="No public authority and no internet needed. MOS made a root certificate on this server; a certificate signed by it, with every name you use, stops the warning on each device where you install that root once." />
       </v-card-title>
       <v-card-text class="text-break">
+        <div class="mb-2">Unlike MOS's own, it holds every name and address of this server, and it is renewed by itself.</div>
         <Field label="More names or addresses" note="Names your network gives this server that it does not know itself, ex. nas.home.arpa or a VPN address. Separate with commas.">
           <div class="d-flex align-center ga-2">
             <v-text-field v-model="extra" density="compact" hide-details aria-label="More names or addresses" />
@@ -118,9 +122,12 @@
         <v-btn v-if="!sure" variant="tonal" :disabled="!!busy || !status || status.mode === ''" @click="sure = true">Restore MOS's certificate</v-btn>
         <template v-else>
           <div class="mb-2">Browsers will warn again unless they trust MOS's root. Your files are not touched; to use them again, add them again.</div>
-          <v-btn color="warning" class="mr-2" :loading="busy === 'restore'" @click="restore">Yes, restore it</v-btn>
+          <v-btn color="warning" variant="outlined" class="mr-2" :loading="busy === 'restore'" @click="restore">
+            <v-icon start icon="mdi-alert-circle" /><span class="text-high-emphasis">Yes, restore it</span>
+          </v-btn>
           <v-btn variant="text" @click="sure = false">Cancel</v-btn>
         </template>
+        <span v-if="!sure && status?.mode === ''" class="ml-3">MOS's certificate is in use.</span>
         <div class="text-caption mt-3">
           Keys are kept on the USB stick, where files have no permissions: whoever holds the stick can read them, MOS's own
           root key included. Deleted files can be recovered from it.

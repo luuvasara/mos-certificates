@@ -57,7 +57,10 @@ upload "$bin" a-chain.pem b.key
 ok "a key of another certificate is refused" bash -c "'$bin' use-upload nas.example.org | jq -e '.ok == false'"
 ok "and nothing changed" shows "$mosfp"
 upload "$bin" a.pem a.key
-ok "a missing intermediate is refused" bash -c "'$bin' use-upload nas.example.org | jq -e '.errors[0] | test(\"not complete\")'"
+ok "a missing intermediate is asked about first" bash -c "'$bin' use-upload nas.example.org | jq -e '.needs_confirm and (.warnings | join(\" \") | test(\"not complete\"))'"
+ok "and nothing changed until then" shows "$mosfp"
+"$bin" use-upload nas.example.org anyway >/dev/null
+ok "and used when asked anyway" shows "$(file_fp a.pem)"
 
 upload "$bin" a-chain.pem a.key
 "$bin" use-upload nas.example.org >use.json

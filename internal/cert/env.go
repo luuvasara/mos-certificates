@@ -30,8 +30,8 @@ type Env struct {
 	Now       func() time.Time
 	Run       func(name string, args ...string) (string, error)
 	Running   func() bool
-	Served    func(addr string) (*x509.Certificate, error)
-	Notify    func(title, message, priority string)
+	Served    func(addr string) ([]*x509.Certificate, error) // the whole chain sent, the server's own first
+	Notify    func(title, message, priority string) error
 	Addresses func() ([]Address, error)
 	Roots     *x509.CertPool
 	Wait      time.Duration // how long a reload may take to show
@@ -177,6 +177,26 @@ func leafOf(chain []byte) (*x509.Certificate, error) {
 	return x509.ParseCertificate(b.Bytes)
 }
 
+// chainPrint tells two chains apart: the same certificate with another chain is another answer.
+func chainPrint(certs []*x509.Certificate) string {
+	var all []string
+	for _, c := range certs {
+		all = append(all, Fingerprint(c))
+	}
+	return strings.Join(all, " ")
+}
+
+// chainOf is chainPrint of the certificates in a PEM file.
+func chainOf(chain []byte) string {
+	var certs []*x509.Certificate
+	for b, rest := pem.Decode(chain); b != nil; b, rest = pem.Decode(rest) {
+		if c, err := x509.ParseCertificate(b.Bytes); err == nil && b.Type == "CERTIFICATE" {
+			certs = append(certs, c)
+		}
+	}
+	return chainPrint(certs)
+}
+
 // load checks that a chain and key belong together and gives the server's certificate.
 func load(p Pair) (*x509.Certificate, error) {
 	if _, err := tls.X509KeyPair(p.Chain, p.Key); err != nil {
@@ -215,9 +235,9 @@ func (e *Env) HTTPS() (string, bool) {
 	return "", false
 }
 
-// Dial fetches the certificate the web page is served with. It only reads it,
-// so it does not verify it.
-func Dial(addr string) (*x509.Certificate, error) {
+// Dial fetches the chain the web page is served with. It only reads it, so it
+// does not verify it.
+func Dial(addr string) ([]*x509.Certificate, error) {
 	c, err := tls.DialWithDialer(&net.Dialer{Timeout: 3 * time.Second}, "tcp", addr, &tls.Config{InsecureSkipVerify: true})
 	if err != nil {
 		return nil, err
@@ -227,7 +247,7 @@ func Dial(addr string) (*x509.Certificate, error) {
 	if len(certs) == 0 {
 		return nil, errors.New("no certificate was sent")
 	}
-	return certs[0], nil
+	return certs, nil
 }
 
 // StopAt is for test builds: stop is called when the program reaches the step.

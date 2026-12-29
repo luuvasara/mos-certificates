@@ -195,6 +195,11 @@ func (e *Env) refreshFolder(s *State) {
 				s.FolderProblem = ""
 				return
 			}
+			// Not worse than the one in use: that one may be of an authority this server does not know.
+			if was, _ := Check([][]byte{now.Chain, now.Key}, o); r.Incomplete && (!was.Incomplete || len(r.Chain) < len(was.Chain)) {
+				problem("its chain is not complete (the file with the whole chain is often called fullchain.pem)")
+				return
+			}
 			for _, n := range Describe(old, e.Now()).Names {
 				if next.VerifyHostname(n) != nil && !slices.Contains(next.DNSNames, n) {
 					problem("it is no longer valid for " + n)

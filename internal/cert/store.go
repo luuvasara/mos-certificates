@@ -141,8 +141,7 @@ func lastLine(s string) string {
 
 // apply makes nginx serve the files and proves it by fetching the page.
 func (e *Env) apply(f files) error {
-	leaf, err := leafOf(f.crt)
-	if err != nil {
+	if _, err := leafOf(f.crt); err != nil {
 		return err
 	}
 	if err := e.copyLive(f); err != nil {
@@ -162,16 +161,16 @@ func (e *Env) apply(f files) error {
 	if out, err := e.Run("/etc/init.d/nginx", action); err != nil {
 		return fmt.Errorf("nginx %s failed: %s", action, lastLine(out))
 	}
-	want, got := Fingerprint(leaf), "nothing"
+	want, got := chainOf(f.crt), "nothing"
 	for end := time.Now().Add(e.Wait); ; time.Sleep(200 * time.Millisecond) {
 		c, err := e.Served(addr)
-		if err == nil && Fingerprint(c) == want {
+		if err == nil && chainPrint(c) == want {
 			return nil
 		}
 		if err != nil {
 			got = err.Error()
 		} else {
-			got = "another certificate, " + certName(c)
+			got = "another certificate or chain, " + certName(c[0])
 		}
 		if !time.Now().Before(end) {
 			return fmt.Errorf("after the %s the page at %s does not show the new certificate (%s)", action, addr, got)

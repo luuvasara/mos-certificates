@@ -47,6 +47,7 @@ type Report struct {
 	Notes        []string `json:"notes"`
 	Leaf         *Info    `json:"leaf,omitempty"`
 	Chain        []string `json:"chain"`
+	Incomplete   bool     `json:"-"` // the chain reaches no root given here or known here
 }
 
 func (r *Report) fail(f string, a ...any) { r.Errors = append(r.Errors, fmt.Sprintf(f, a...)) }
@@ -295,8 +296,11 @@ func Check(files [][]byte, o CheckOptions) (Report, Pair) {
 	case selfSigned(top):
 		r.note("The chain ends in a private certificate authority, %q: browsers trust it only where that root is installed.", certName(top))
 	default:
-		r.fail("The chain is not complete: %q was issued by %q, which is not among the certificates given. "+
-			"Add it (most issuers give one file for this, often called fullchain.pem). For an authority of your own, add its root too.",
+		// nginx serves it all the same: an authority of one's own is common at home.
+		r.NeedsConfirm, r.Incomplete = true, true
+		r.warn("The chain is not complete as far as this server can tell: %q was issued by %q, which is neither among the certificates given "+
+			"nor known here. With an authority of your own, browsers that have its root are fine. With a public one, a certificate is missing "+
+			"(most issuers give one file for this, often called fullchain.pem): many phones and programs will refuse it.",
 			certName(top), top.Issuer.CommonName)
 	}
 

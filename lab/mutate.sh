@@ -30,7 +30,8 @@ internal/cert/store.go~~return back(err)\n\t}\n\tstep("written")~~return err\n\t
 internal/cert/store.go~~if err := e.apply(next); err != nil {\n\t\treturn back(err)~~if err := e.apply(next); err != nil {\n\t\treturn err
 internal/cert/store.go~~if e.isMOS(oldLeaf) {~~if false && e.isMOS(oldLeaf) {
 internal/cert/store.go~~if out, err := e.Run("nginx", "-t"); err != nil {~~if out, err := e.Run("nginx", "-t"); err != nil && false {
-internal/cert/store.go~~if err == nil && Fingerprint(c) == want {~~if err == nil && (true || Fingerprint(c) == want) {
+internal/cert/store.go~~if err == nil && chainPrint(c) == want {~~if err == nil && (true || chainPrint(c) == want) {
+internal/cert/env.go~~all = append(all, Fingerprint(c))~~all = []string{Fingerprint(certs[0]), c.Subject.CommonName[:0]}
 internal/cert/store.go~~action := "reload"~~action := "restart"
 internal/cert/store.go~~removeIfThere(e.kept("current.pem")), removeIfThere~~removeIfThere(e.kept("none")), removeIfThere
 internal/cert/store.go~~os.RemoveAll(e.dir()), ~~
@@ -41,6 +42,11 @@ internal/cert/check_run.go~~if !ours(s.Mode) && s.Mode != ModeOther && (!on || l
 internal/cert/check_run.go~~on && ours(s.Mode) && e.Running()~~on && e.Running()
 internal/cert/check_run.go~~d >= time.Hour || d < -time.Hour~~d >= 0 || d < -time.Hour
 internal/cert/check_run.go~~!slices.Contains(s.Noticed, key)~~true
+internal/cert/check_run.go~~!slices.Contains(s.Noticed, key) && e.Notify~~true && e.Notify
+internal/cert/check.go~~r.NeedsConfirm, r.Incomplete = true, true~~r.NeedsConfirm, r.Incomplete = false, true
+internal/cert/source.go~~r.Incomplete && (!was.Incomplete~~false && (!was.Incomplete
+internal/cert/check_run.go~~return e.hold(list[max(0, len(list)-20):]) == nil~~return list != nil
+internal/cert/check_run.go~~e.Notify("Certificates", msg, "alert") == nil~~(e.Notify("Certificates", msg, "alert") == nil || true)
 internal/cert/source.go~~problem("it is no longer valid for " + n)\n\t\t\t\t\treturn~~
 internal/cert/source.go~~if !r.OK || r.NeedsConfirm && !confirmed {\n\t\treturn r, nil\n\t}\n\tif err := e.Install(p, ModeOwn)~~if !r.OK {\n\t\treturn r, nil\n\t}\n\tif err := e.Install(p, ModeOwn)
 internal/cert/source.go~~return r, e.Discard()~~return r, nil

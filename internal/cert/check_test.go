@@ -76,7 +76,6 @@ func TestRefused(t *testing.T) {
 		{"wrong key", "does not belong", [][]byte{leaf.pem(), mid.pem(), other.keyPEM(t)}},
 		{"encrypted", "openssl pkey", [][]byte{leaf.pem(), enc}},
 		{"encrypted, old form", "openssl pkey", [][]byte{leaf.pem(), legacy}},
-		{"no intermediate", "chain is not complete", [][]byte{leaf.pem(), leaf.keyPEM(t)}},
 		{"expired", "ended on", [][]byte{expired.pem(), mid.pem(), expired.keyPEM(t)}},
 		{"not yet", "only begins", [][]byte{future.pem(), mid.pem(), future.keyPEM(t)}},
 		{"no names", "no name", [][]byte{nosan.pem(), mid.pem(), nosan.keyPEM(t)}},
@@ -138,10 +137,26 @@ func TestSelfSignedAndPrivateCA(t *testing.T) {
 	if !r.OK || !has(r.Notes, "private") || !bytes.Equal(pair.Chain, join(leaf.pem(), mid.pem())) {
 		t.Errorf("private: %+v", r)
 	}
-	// Signed straight by a private root that is not given: the chain cannot be completed.
-	direct := issue(t, "x", false, &root, nil, names("nas.example.org"))
-	if r, _ := run(t, CheckOptions{Roots: pool()}, direct.pem(), direct.keyPEM(t)); r.OK {
-		t.Errorf("unknown issuer accepted: %+v", r)
+}
+
+// An issuer this server does not know is common at home and does no harm to nginx:
+// it is said and offered, not refused.
+func TestUnknownIssuerIsAWarningToConfirm(t *testing.T) {
+	root, mid, leaf := chain(t, "nas.example.org")
+	for name, c := range map[string]struct {
+		roots []made
+		files [][]byte
+		ask   bool
+	}{
+		"own authority, root not given": {nil, [][]byte{leaf.pem(), mid.pem()}, true},
+		"intermediate missing":          {[]made{root}, [][]byte{leaf.pem()}, true},
+		"own authority, root given":     {nil, [][]byte{leaf.pem(), mid.pem(), root.pem()}, false},
+		"authority known here":          {[]made{root}, [][]byte{leaf.pem(), mid.pem()}, false},
+	} {
+		r, pair := run(t, CheckOptions{Roots: pool(c.roots...)}, append(c.files, leaf.keyPEM(t))...)
+		if !r.OK || pair.Key == nil || r.NeedsConfirm != c.ask || has(r.Warnings, "chain is not complete") != c.ask {
+			t.Errorf("%s: want confirm=%v, got %+v", name, c.ask, r)
+		}
 	}
 }
 

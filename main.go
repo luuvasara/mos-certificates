@@ -36,15 +36,15 @@ import (
 
 const notifySock = "/var/run/mos-notify.sock"
 
-func notify(title, message, priority string) {
+func notify(title, message, priority string) error {
 	c, err := net.DialTimeout("unix", notifySock, 2*time.Second)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "no notification:", err, "-", message)
-		return
+		return err
 	}
 	defer c.Close()
 	_ = c.SetDeadline(time.Now().Add(2 * time.Second))
-	_ = json.NewEncoder(c).Encode(map[string]string{"title": title, "message": message, "priority": priority})
+	return json.NewEncoder(c).Encode(map[string]string{"title": title, "message": message, "priority": priority})
 }
 
 // running: nginx's main process is there.

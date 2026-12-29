@@ -1,13 +1,14 @@
 # Certificates for MOS
 
-A certificate of your own in front of the web page of a [MOS](https://github.com/ich777/mos-releases) NAS server, so that
+A certificate of your own in front of the web page of a [MOS](https://github.com/mos-nas/mos-releases) NAS server, so that
 the browser stops warning. MOS signs its own certificate with a root it makes itself, for one name; a browser warns until
 that root is installed, and also for every other name or address you open the page by.
 
 ## What it does
 
 - **Use my own certificate**: upload it, paste it, or name a folder where something else puts renewed ones (looked at
-  every hour). Before anything changes it checks that the key belongs to the certificate, that the chain is complete, the
+  every hour). Before anything changes it checks that the key belongs to the certificate, that the chain is complete (an
+  issuer this server does not know, ex. your own authority, is a warning you can accept), the
   dates, the names against the address you are using, and the kind of key. An encrypted key or a `.pfx` file is named,
   with the command that converts it.
 - **This server's own certificate**: one certificate with every name and address the server is reached by, signed by

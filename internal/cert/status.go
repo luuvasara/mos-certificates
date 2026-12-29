@@ -79,8 +79,8 @@ func (e *Env) Status(inUse string) (Status, error) {
 		if err != nil {
 			s.Problems = append(s.Problems, "The web page's certificate could not be fetched from "+addr+": "+err.Error())
 		} else {
-			leaf, s.Source = c, "read from "+addr
-			if serr == nil && Fingerprint(c) != Fingerprint(stored) {
+			leaf, s.Source = c[0], "read from "+addr
+			if serr == nil && Fingerprint(c[0]) != Fingerprint(stored) {
 				s.Problems = append(s.Problems, "nginx shows another certificate than the one in MOS's files. It is corrected within a minute.")
 			}
 		}

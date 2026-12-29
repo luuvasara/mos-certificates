@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/pem"
 	"errors"
 	"os"
 	"path/filepath"
@@ -20,6 +21,7 @@ type fake struct {
 	failTest, deafness bool
 	calls              []string
 	notes              []string
+	silent             bool // MOS takes no notification
 }
 
 const conf = "server {\n    listen                  443 ssl;\n}\n"
@@ -32,7 +34,13 @@ func newFake(t *testing.T) *fake {
 		Now:     func() timeT { return now },
 		Roots:   pool(),
 		Running: func() bool { return f.running },
-		Notify:  func(_, m, _ string) { f.notes = append(f.notes, m) },
+		Notify: func(_, m, _ string) error {
+			if f.silent {
+				return errors.New("no notification service")
+			}
+			f.notes = append(f.notes, m)
+			return nil
+		},
 	}
 	f.Env.Run = func(name string, args ...string) (string, error) {
 		call := filepath.Base(name) + " " + strings.Join(args, " ")
@@ -73,11 +81,19 @@ func newFake(t *testing.T) *fake {
 		}
 		return "", nil
 	}
-	f.Env.Served = func(string) (*x509.Certificate, error) {
+	f.Env.Served = func(string) ([]*x509.Certificate, error) {
 		if !f.running || f.served == nil {
 			return nil, errors.New("connection refused")
 		}
-		return leafOf(f.served)
+		var certs []*x509.Certificate
+		for b, rest := pem.Decode(f.served); b != nil; b, rest = pem.Decode(rest) {
+			c, err := x509.ParseCertificate(b.Bytes)
+			if err != nil {
+				return nil, err
+			}
+			certs = append(certs, c)
+		}
+		return certs, nil
 	}
 	must(t, os.MkdirAll(filepath.Join(f.SSL, "root"), 0o700))
 	must(t, os.MkdirAll(f.Live, 0o700))
@@ -445,5 +461,103 @@ func TestLocal(t *testing.T) {
 	}
 	if _, err := f.Wanted("bad name;rm"); err == nil {
 		t.Error("a bad extra name was taken")
+	}
+}
+
+// A notification MOS did not take is sent again, once, and is not counted as told.
+func TestAFailedNotificationIsSentAgain(t *testing.T) {
+	for name, happen := range map[string]func(f *fake){
+		"the end is near": func(f *fake) {
+			p := issue(f.t, "nas.example.org", false, nil, nil, names("nas.example.org"), valid(-day, 5*day))
+			must(f.t, f.Install(Pair{Chain: p.pem(), Key: p.keyPEM(f.t)}, ModeOwn))
+		},
+		"put back after MOS made new ones": func(f *fake) {
+			must(f.t, f.Install(pairFor(f.t, "nas.example.org"), ModeOwn))
+			f.mosGenerates()
+		},
+		"something else wrote a certificate": func(f *fake) {
+			must(f.t, f.Install(pairFor(f.t, "nas.example.org"), ModeOwn))
+			p := pairFor(f.t, "other.example.org")
+			for n, b := range map[string][]byte{"nginx.crt": p.Chain, "nginx.key": p.Key} {
+				must(f.t, os.WriteFile(filepath.Join(f.SSL, n), b, 0o600))
+				must(f.t, os.WriteFile(filepath.Join(f.Live, n), b, 0o600))
+			}
+			f.served = p.Chain
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFake(t)
+			happen(f)
+			f.silent = true
+			must(t, f.Check())
+			if len(f.notes) != 0 {
+				t.Fatal("control: nothing can arrive yet", f.notes)
+			}
+			f.silent = false
+			must(t, f.Check())
+			if len(f.notes) != 1 {
+				t.Fatal("not sent again", f.notes)
+			}
+			must(t, f.Check())
+			if len(f.notes) != 1 {
+				t.Fatal("sent twice", f.notes)
+			}
+		})
+	}
+}
+
+// A renewal that lost its intermediate is not taken over one that was complete.
+func TestFolderRenewalWithABrokenChain(t *testing.T) {
+	f := newFake(t)
+	dir := t.TempDir()
+	root, mid, leaf := chain(t, "nas.example.org")
+	f.Env.Roots = pool(root)
+	put := func(key made, pems ...[]byte) {
+		must(t, os.WriteFile(filepath.Join(dir, "fullchain.pem"), join(pems...), 0o600))
+		must(t, os.WriteFile(filepath.Join(dir, "privkey.pem"), key.keyPEM(t), 0o600))
+	}
+	put(leaf, leaf.pem(), mid.pem())
+	must(t, os.WriteFile(f.Env.Settings, []byte(`{"folder":"`+dir+`"}`), 0o600))
+	r, err := f.UseFolder("nas.example.org", false)
+	must(t, err)
+	if !r.OK || f.servedCN() != "nas.example.org" {
+		t.Fatalf("%+v", r)
+	}
+	renewed := issue(t, "renewed", false, &mid, nil, names("nas.example.org"))
+	put(renewed, renewed.pem())
+	for _, h := range []int{2, 4} {
+		f.Env.Now = func() timeT { return now.Add(timeD(h) * hour) }
+		must(t, f.Check())
+	}
+	if f.servedCN() != "nas.example.org" || len(f.notes) != 1 || !strings.Contains(f.notes[0], "chain") {
+		t.Fatalf("served %s, notes %v", f.servedCN(), f.notes)
+	}
+}
+
+// A fault that is still there at the next check is not told again.
+func TestALastingFaultIsToldOnce(t *testing.T) {
+	f := newFake(t)
+	mos := f.served
+	must(t, f.Install(pairFor(t, "nas.example.org"), ModeOwn))
+	f.served, f.deafness = mos, true // nginx goes on showing another one
+	for range 3 {
+		if err := f.Check(); err == nil {
+			t.Fatal("the fault passed unnoticed")
+		}
+	}
+	if len(f.notes) != 1 {
+		t.Fatalf("%d notes, want 1: %v", len(f.notes), f.notes)
+	}
+}
+
+// A reload is proven by the whole chain: the same certificate with its
+// intermediate added is not served as long as nginx sends the old answer.
+func TestTheSameCertificateWithAnotherChain(t *testing.T) {
+	f := newFake(t)
+	_, mid, leaf := chain(t, "nas.example.org")
+	must(t, f.Install(Pair{Chain: leaf.pem(), Key: leaf.keyPEM(t)}, ModeOwn))
+	f.deafness = true
+	if err := f.Install(Pair{Chain: join(leaf.pem(), mid.pem()), Key: leaf.keyPEM(t)}, ModeOwn); err == nil {
+		t.Fatal("taken for served")
 	}
 }

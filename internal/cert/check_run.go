@@ -2,6 +2,7 @@ package cert
 
 import (
 	"crypto/x509"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -11,14 +12,61 @@ import (
 	"time"
 )
 
-func (e *Env) notify(message, priority string) { e.Notify("Certificates", message, priority) }
+// What MOS did not take, to be sent at the next check. It holds no secret.
+type held struct {
+	Message  string `json:"message"`
+	Priority string `json:"priority"`
+}
+
+// notify tells MOS, or keeps the message for later. False: neither worked.
+func (e *Env) notify(message, priority string) bool {
+	if e.Notify("Certificates", message, priority) == nil {
+		return true
+	}
+	list := e.held()
+	if m := (held{message, priority}); !slices.Contains(list, m) {
+		list = append(list, m)
+	}
+	return e.hold(list[max(0, len(list)-20):]) == nil
+}
+
+func (e *Env) held() []held {
+	var list []held
+	if b, err := os.ReadFile(e.kept("pending.json")); err == nil {
+		_ = json.Unmarshal(b, &list) // unreadable: nothing to send
+	}
+	return list
+}
+
+func (e *Env) hold(list []held) error {
+	if len(list) == 0 {
+		return removeIfThere(e.kept("pending.json"))
+	}
+	b, err := json.Marshal(list)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(e.dir(), 0o700); err != nil {
+		return err
+	}
+	return writeFile(e.kept("pending.json"), b)
+}
+
+// resend sends what waits. The stick is written only when something got through.
+func (e *Env) resend() error {
+	list := e.held()
+	left := slices.DeleteFunc(slices.Clone(list), func(m held) bool { return e.Notify("Certificates", m.Message, m.Priority) == nil })
+	if len(left) == len(list) {
+		return nil
+	}
+	return e.hold(left)
+}
 
 func (e *Env) roots() *x509.CertPool { return e.Roots }
 
 // once notifies the first time only, per key.
 func (e *Env) once(s *State, key, message string) {
-	if !slices.Contains(s.Noticed, key) {
-		e.notify(message, "alert")
+	if !slices.Contains(s.Noticed, key) && e.notify(message, "alert") {
 		s.Noticed = append(s.Noticed, key)
 	}
 }
@@ -28,6 +76,9 @@ func (e *Env) once(s *State, key, message string) {
 // here, and warns before the certificate ends. It holds the lock.
 func (e *Env) Check() error {
 	e.sweep()
+	if err := e.resend(); err != nil {
+		return err
+	}
 	s := e.state()
 	f := e.readLive()
 	_, on := e.HTTPS()
@@ -73,7 +124,7 @@ func (e *Env) Check() error {
 	}
 	// The files are right but nginx shows something else, ex. a reload that was cut off.
 	if addr, on := e.HTTPS(); on && ours(s.Mode) && e.Running() {
-		if c, err := e.Served(addr); err == nil && Fingerprint(c) != Fingerprint(leaf) {
+		if c, err := e.Served(addr); err == nil && chainPrint(c) != chainOf(f.crt) {
 			if err := e.apply(f); err != nil {
 				return e.failed(s, "The web page does not show the stored certificate: "+err.Error(), err)
 			}
@@ -166,7 +217,10 @@ func (e *Env) expiry() error {
 	if left <= 0 {
 		msg = fmt.Sprintf("The certificate of the web page (%s) has ended. Browsers warn now.", certName(leaf))
 	}
-	e.once(&s, fmt.Sprintf("ends %s %d", Fingerprint(leaf)[:11], level), msg)
+	// Not held like the others: an untold warning is worked out again, with that day's words.
+	if key := fmt.Sprintf("ends %s %d", Fingerprint(leaf)[:11], level); !slices.Contains(s.Noticed, key) && e.Notify("Certificates", msg, "alert") == nil {
+		s.Noticed = append(s.Noticed, key)
+	}
 	return e.saveState(s)
 }
 
@@ -174,7 +228,7 @@ func (e *Env) expiry() error {
 // write left beside the real ones, and uploads that were never used.
 func (e *Env) sweep() {
 	for _, p := range []string{filepath.Join(e.SSL, liveKey), filepath.Join(e.SSL, liveCrt), filepath.Join(e.SSL, liveCsr),
-		e.kept("current.pem"), e.kept("previous.pem"), e.kept("mos.pem"), e.kept("state.json")} {
+		e.kept("current.pem"), e.kept("previous.pem"), e.kept("mos.pem"), e.kept("state.json"), e.kept("pending.json")} {
 		_ = os.Remove(p + ".new")
 	}
 	d := filepath.Join(e.RunDir, "inbox")
