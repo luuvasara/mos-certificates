@@ -1,0 +1,2 @@
+# Every minute: repair, put back, renew from the folder, warn before the end.
+* * * * * root [ -x /usr/bin/plugins/mos-certificates ] && /usr/bin/plugins/mos-certificates check >/dev/null

@@ -1,0 +1,60 @@
+package cert
+
+import (
+	"errors"
+	"io/fs"
+	"path/filepath"
+)
+
+// Status is what the page shows. It holds nothing secret.
+type Status struct {
+	Mode          string   `json:"mode"`
+	HTTPS         bool     `json:"https"`
+	Served        *Info    `json:"served,omitempty"`
+	Source        string   `json:"source"`
+	Covered       bool     `json:"covered"` // the name the page is open by
+	Root          *Info    `json:"root,omitempty"`
+	Settings      Settings `json:"settings"`
+	FolderProblem string   `json:"folder_problem,omitempty"`
+	Problems      []string `json:"problems"`
+}
+
+// Status reads; it changes nothing.
+func (e *Env) Status(inUse string) (Status, error) {
+	st := e.state()
+	s := Status{Mode: st.Mode, FolderProblem: st.FolderProblem, Problems: []string{}}
+	cfg, err := e.ReadSettings()
+	if err != nil {
+		s.Problems = append(s.Problems, "The settings cannot be read: "+err.Error())
+	}
+	s.Settings = cfg
+	if c, err := e.rootCA(); err == nil {
+		s.Root = Describe(c, e.Now())
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		s.Problems = append(s.Problems, "MOS's root certificate cannot be read.")
+	}
+	stored, serr := leafOf(e.readLive().crt)
+	leaf := stored
+	addr, on := e.HTTPS()
+	s.HTTPS = on
+	if on {
+		c, err := e.Served(addr)
+		if err != nil {
+			s.Problems = append(s.Problems, "The web page's certificate could not be fetched from "+addr+": "+err.Error())
+		} else {
+			leaf, s.Source = c, "read from "+addr
+			if serr == nil && Fingerprint(c) != Fingerprint(stored) {
+				s.Problems = append(s.Problems, "nginx shows another certificate than the one in MOS's files. It is corrected within a minute.")
+			}
+		}
+	}
+	if s.Source == "" && serr == nil {
+		s.Source = "read from " + filepath.Join(e.SSL, liveCrt)
+	}
+	if leaf == nil {
+		return s, nil
+	}
+	s.Served = Describe(leaf, e.Now())
+	s.Covered = inUse == "" || leaf.VerifyHostname(inUse) == nil
+	return s, nil
+}

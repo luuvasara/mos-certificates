@@ -1,0 +1,48 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { day, ends, filesProblem, folderProblem, hostOf, pasteProblem, verdict, warnProblem } from '../src/view.js';
+
+const inDays = (n) => ({ days_left: Math.floor(n), not_after: new Date(Date.now() + n * 86400000).toISOString() });
+
+test('the name the page is open by', () => {
+  assert.equal(hostOf('[fd00::1]'), 'fd00::1');
+  assert.equal(hostOf('nas.example.org'), 'nas.example.org');
+});
+
+test('the end of a certificate', () => {
+  assert.equal(day('2027-01-02T23:30:00Z'), '2 January 2027');
+  assert.equal(ends(inDays(100.5)).color, undefined);
+  assert.equal(ends(inDays(20.5)).color, 'warning');
+  assert.equal(ends(inDays(20.5), 10).color, undefined);
+  assert.equal(ends(inDays(7.5)).color, 'error');
+  assert.match(ends(inDays(0.5)).text, /within a day/);
+  assert.match(ends(inDays(-0.5)).text, /^ended/);
+  assert.equal(ends(undefined).text, '');
+});
+
+test('what is refused before it is sent', () => {
+  const crt = '-----BEGIN CERTIFICATE-----\nA\n-----END CERTIFICATE-----';
+  const key = '-----BEGIN EC PRIVATE KEY-----\nB\n-----END EC PRIVATE KEY-----';
+  assert.equal(pasteProblem(crt, key), '');
+  assert.ok(pasteProblem('', key));
+  assert.ok(pasteProblem('junk', key));
+  assert.match(pasteProblem(`${crt}\n${key}`, key), /key box/);
+  assert.ok(pasteProblem(crt, ''));
+  assert.equal(filesProblem([{ size: 10 }]), '');
+  assert.ok(filesProblem([]));
+  assert.ok(filesProblem(Array(9).fill({ size: 1 })));
+  assert.match(filesProblem([{ name: 'a.iso', size: 300 * 1024 }]), /a\.iso/);
+});
+
+test('folder, days and verdict', () => {
+  const ok = { folder: '/mnt/cache/c', cert_file: 'fullchain.pem', key_file: 'privkey.pem' };
+  assert.equal(folderProblem(ok), '');
+  assert.ok(folderProblem({ ...ok, folder: 'mnt' }));
+  assert.ok(folderProblem({ ...ok, key_file: '../x' }));
+  assert.equal(warnProblem('21'), '');
+  for (const bad of ['', '0', '91', '1.5', 'x']) assert.ok(warnProblem(bad), bad);
+  assert.equal(verdict(null), 'none');
+  assert.equal(verdict({ ok: false, needs_confirm: true }), 'refused');
+  assert.equal(verdict({ ok: true, needs_confirm: true }), 'confirm');
+  assert.equal(verdict({ ok: true }), 'ready');
+});

@@ -1,0 +1,21 @@
+#!/bin/bash
+# Functions MOS calls for the certificates plugin. Nothing is changed until the
+# administrator chooses a certificate on the page.
+
+# At every start: repair files a cut may have left, then look at what is due.
+mos_start() {
+	/usr/bin/plugins/mos-certificates check
+}
+
+install() {
+	/usr/bin/plugins/mos-certificates check
+}
+
+# MOS's own certificate again and no private key left behind, before the program goes.
+uninstall() {
+	/usr/bin/plugins/mos-certificates remove
+}
+
+plugin_update() {
+	/usr/bin/plugins/mos-certificates check
+}

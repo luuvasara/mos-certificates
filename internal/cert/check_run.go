@@ -1,0 +1,185 @@
+package cert
+
+import (
+	"crypto/x509"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"time"
+)
+
+func (e *Env) notify(message, priority string) { e.Notify("Certificates", message, priority) }
+
+func (e *Env) roots() *x509.CertPool { return e.Roots }
+
+// once notifies the first time only, per key.
+func (e *Env) once(s *State, key, message string) {
+	if !slices.Contains(s.Noticed, key) {
+		e.notify(message, "alert")
+		s.Noticed = append(s.Noticed, key)
+	}
+}
+
+// Check runs every minute and at start: it repairs files that would keep nginx
+// from starting, puts ours back after MOS made new ones, renews what is renewed
+// here, and warns before the certificate ends. It holds the lock.
+func (e *Env) Check() error {
+	e.sweep()
+	s := e.state()
+	f := e.readLive()
+	_, on := e.HTTPS()
+	// Nothing chosen here, and nothing for nginx to start with: that is MOS's business.
+	if !ours(s.Mode) && s.Mode != ModeOther && (!on || len(f.crt)+len(f.key) == 0) {
+		return nil
+	}
+	leaf, err := load(Pair{Chain: f.crt, Key: f.key})
+	if err != nil {
+		return e.repair(s)
+	}
+	if len(f.csr) == 0 {
+		if f.csr, err = csrFor(Pair{Chain: f.crt, Key: f.key}); err == nil {
+			err = writeFile(filepath.Join(e.SSL, liveCsr), f.csr)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	if p, cur, ok := e.readKept("current.pem"); ok && ours(s.Mode) && Fingerprint(cur) != Fingerprint(leaf) {
+		if e.isMOS(leaf) || slices.Contains(s.Ours, Fingerprint(leaf)) {
+			if e.isMOS(leaf) {
+				if err := e.keep("mos.pem", Pair{Chain: f.crt, Key: f.key}); err != nil {
+					return err
+				}
+			}
+			next := files{p.Chain, p.Key, f.csr}
+			wasMOS := e.isMOS(leaf)
+			if err := errors.Join(e.writeLive(next), e.apply(next)); err != nil {
+				return e.failed(s, "Your certificate could not be put back: "+err.Error(), err)
+			}
+			what := "A change that was cut off was finished: the certificate you chose last is in use."
+			if wasMOS {
+				what = "MOS made new certificates (ex. Recreate certificates was pressed). Yours was put back; to go back to MOS's own, use the Certificates page."
+			}
+			e.notify(what, "normal")
+			f, leaf = next, cur
+		} else {
+			s.Mode = ModeOther
+			e.once(&s, "other", "Something else put another certificate into MOS's files. The Certificates plugin leaves it there and does not renew or replace it.")
+			return e.saveState(s)
+		}
+	}
+	// The files are right but nginx shows something else, ex. a reload that was cut off.
+	if addr, on := e.HTTPS(); on && ours(s.Mode) && e.Running() {
+		if c, err := e.Served(addr); err == nil && Fingerprint(c) != Fingerprint(leaf) {
+			if err := e.apply(f); err != nil {
+				return e.failed(s, "The web page does not show the stored certificate: "+err.Error(), err)
+			}
+		}
+	}
+	switch s.Mode {
+	case ModeFolder:
+		if d := e.Now().Sub(s.FolderChecked); d >= time.Hour || d < -time.Hour {
+			e.refreshFolder(&s)
+		}
+	}
+	if err := e.saveState(s); err != nil {
+		return err
+	}
+	return e.expiry()
+}
+
+func (e *Env) failed(s State, message string, err error) error {
+	e.once(&s, "failed", message)
+	return errors.Join(err, e.saveState(s))
+}
+
+// repair: the files MOS starts nginx with do not load, ex. a write was cut off.
+func (e *Env) repair(s State) error {
+	order := []string{"mos.pem", "previous.pem"}
+	if ours(s.Mode) {
+		order = []string{"current.pem", "previous.pem", "mos.pem"}
+	}
+	const what = "MOS's certificate files were missing or did not belong together (ex. a write was cut off), so nginx could not start with them. "
+	for _, n := range order {
+		p, leaf, ok := e.readKept(n)
+		if !ok {
+			continue
+		}
+		csr, err := csrFor(p)
+		if err != nil {
+			return err
+		}
+		next := files{p.Chain, p.Key, csr}
+		if err := errors.Join(e.writeLive(next), e.apply(next)); err != nil {
+			return e.failed(s, what+"Putting a kept copy back failed: "+err.Error(), err)
+		}
+		e.notify(what+"A kept certificate was put back: "+certName(leaf)+".", "alert")
+		if e.isMOS(leaf) {
+			s.Mode = ModeMOS
+		}
+		return e.saveState(s)
+	}
+	for _, n := range []string{liveCrt, liveKey, liveCsr} {
+		if err := removeIfThere(filepath.Join(e.SSL, n)); err != nil {
+			return err
+		}
+	}
+	if err := e.regenerate(); err != nil {
+		return err
+	}
+	e.notify(what+"MOS made new ones.", "alert")
+	s.Mode = ModeMOS
+	return e.saveState(s)
+}
+
+// expiry warns at the chosen number of days, at 7, at 1 and after the end.
+func (e *Env) expiry() error {
+	f := e.readLive()
+	leaf, err := leafOf(f.crt)
+	if err != nil {
+		return err
+	}
+	cfg, err := e.ReadSettings()
+	if err != nil {
+		return err
+	}
+	left := leaf.NotAfter.Sub(e.Now())
+	level := -1
+	for _, l := range []int{cfg.WarnDays, 7, 1, 0} {
+		if left <= time.Duration(l)*24*time.Hour {
+			level = l
+		}
+	}
+	if level < 0 {
+		return nil
+	}
+	s := e.state()
+	msg := fmt.Sprintf("The certificate of the web page (%s) ends on %s.", certName(leaf), leaf.NotAfter.Format("2 January 2006"))
+	if left <= 0 {
+		msg = fmt.Sprintf("The certificate of the web page (%s) has ended. Browsers warn now.", certName(leaf))
+	}
+	e.once(&s, fmt.Sprintf("ends %s %d", Fingerprint(leaf)[:11], level), msg)
+	return e.saveState(s)
+}
+
+// sweep removes what holds a private key and is no longer needed: files a cut
+// write left beside the real ones, and uploads that were never used.
+func (e *Env) sweep() {
+	for _, p := range []string{filepath.Join(e.SSL, liveKey), filepath.Join(e.SSL, liveCrt), filepath.Join(e.SSL, liveCsr),
+		e.kept("current.pem"), e.kept("previous.pem"), e.kept("mos.pem"), e.kept("state.json")} {
+		_ = os.Remove(p + ".new")
+	}
+	d := filepath.Join(e.RunDir, "inbox")
+	list, err := os.ReadDir(d)
+	if errors.Is(err, fs.ErrNotExist) {
+		return
+	}
+	for _, f := range list {
+		if i, err := f.Info(); err == nil && e.Now().Sub(i.ModTime()) > 10*time.Minute {
+			_ = os.Remove(filepath.Join(d, f.Name()))
+		}
+	}
+}

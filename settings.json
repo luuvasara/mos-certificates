@@ -1,0 +1,7 @@
+{
+  "folder": "",
+  "cert_file": "fullchain.pem",
+  "key_file": "privkey.pem",
+  "warn_days": 21,
+  "extra_names": ""
+}
