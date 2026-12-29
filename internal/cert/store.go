@@ -73,6 +73,12 @@ func (e *Env) rootCA() (*x509.Certificate, error) {
 	return leafOf(b)
 }
 
+// signedByMOS: by MOS's root, which also signs what this plugin makes itself.
+func (e *Env) signedByMOS(c *x509.Certificate) bool {
+	root, err := e.rootCA()
+	return err == nil && c.CheckSignatureFrom(root) == nil
+}
+
 // isMOS: made by MOS's own script, so it may be replaced by ours again.
 func (e *Env) isMOS(c *x509.Certificate) bool {
 	root, err := e.rootCA()
@@ -158,8 +164,22 @@ func (e *Env) apply(f files) error {
 	if !e.Running() {
 		action = "start"
 	}
-	if out, err := e.Run("/etc/init.d/nginx", action); err != nil {
-		return fmt.Errorf("nginx %s failed: %s", action, lastLine(out))
+	// A reload by MOS's script reaches only the process in the pid file.
+	hupped := false
+	if action == "reload" && e.HupStray != nil {
+		var err error
+		if hupped, err = e.HupStray(); err != nil {
+			return fmt.Errorf("nginx could not be told to reload: %w", err)
+		}
+	}
+	if !hupped {
+		if out, err := e.Run("/etc/init.d/nginx", action); err != nil {
+			// MOS's script says nothing when nginx does not start.
+			if lastLine(out) != "" {
+				err = errors.New(lastLine(out))
+			}
+			return fmt.Errorf("nginx %s failed (its log: /var/log/nginx/error.log): %w", action, err)
+		}
 	}
 	want, got := chainOf(f.crt), "nothing"
 	for end := time.Now().Add(e.Wait); ; time.Sleep(200 * time.Millisecond) {
@@ -249,7 +269,7 @@ func (e *Env) Install(p Pair, mode string) error {
 	if err := e.apply(next); err != nil {
 		return back(err)
 	}
-	s.Mode, s.Noticed = mode, nil
+	s.Mode, s.Noticed, s.Unproven = mode, nil, ""
 	// A key that can fetch a private key is not kept for something no longer used.
 	var drop error
 	if mode != ModeFetch {
@@ -292,7 +312,7 @@ func (e *Env) RestoreMOS() error {
 		}
 	}
 	s := e.state()
-	s.Ours, s.Noticed, s.FolderProblem = nil, nil, ""
+	s.Ours, s.Noticed, s.FolderProblem, s.Unproven = nil, nil, "", ""
 	s.FetchTried, s.FetchOK, s.FetchFails, s.FetchProblem = time.Time{}, time.Time{}, 0, ""
 	return errors.Join(removeIfThere(e.kept("current.pem")), removeIfThere(e.kept("previous.pem")), removeIfThere(e.kept(fetchFile)), e.saveState(s))
 }

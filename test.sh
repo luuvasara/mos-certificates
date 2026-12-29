@@ -3,6 +3,7 @@
 # MOS_ROOTFS is a checkout of https://github.com/mos-nas/mos-rootfs: the test of a
 # real nginx uses its init script and nginx.conf template.
 # BUILD_HOST=user@host runs it there over SSH; BUILD_WRAP goes before docker, ex. "flock -w 3600 /tmp/build.lock".
+# LIGHT_WRAP goes instead before the recreate test, which mostly waits.
 set -eu
 cd "$(dirname "$0")"
 golang=golang:1.27-bookworm@sha256:d545147393d9f53226bb60624f0f53a6173493c9d3eb456ec800e15b9152036e
@@ -31,7 +32,7 @@ on "docker run --rm -i $limits $image sh -euc 'mkdir /w; cd /w; tar x
 		test -z \"\$(gofmt -l .)\"
 		go vet ./...
 		GOARCH=arm64 go vet ./...
-		shellcheck -S warning functions build.sh test.sh lab/nginx.sh lab/mutate.sh
+		shellcheck -S warning functions build.sh test.sh lab/nginx.sh lab/recreate.sh lab/mutate.sh
 		for f in settings.json maintainer.json plugins/*.json; do jq -e . \$f >/dev/null; done
 		go test -p 2 -count=1 -v ./...
 		sh lab/mutate.sh'" <"$tmp/src.tar"
@@ -47,7 +48,9 @@ mkdir -p "$tmp/mos/etc/init.d" "$tmp/mos/etc/nginx"
 mv "$tmp/init-nginx" "$tmp/mos/etc/init.d/nginx"
 mv "$tmp/mos.conf" "$tmp/mos/etc/nginx/mos.conf"
 tar -rf "$tmp/bin.tar" -C "$tmp" mos
+light() { BUILD_WRAP=${LIGHT_WRAP:-${BUILD_WRAP:-}} on "$1"; }
 on "docker run --rm -i $limits --network none --tmpfs /boot:size=1m $nginx bash -c 'mkdir /w; cd /w; tar x; exec bash lab/nginx.sh out/plain out/cut mos'" <"$tmp/bin.tar"
+light "timeout 600 docker run --rm -i $limits --network none --tmpfs /boot:size=1m $nginx bash -c 'mkdir /w; cd /w; tar x; exec bash lab/recreate.sh out/cut mos'" <"$tmp/bin.tar"
 
 # The page's own logic.
 tar -cf "$tmp/page.tar" page/package.json page/src page/test

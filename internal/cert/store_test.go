@@ -107,6 +107,19 @@ func newFake(t *testing.T) *fake {
 	return f
 }
 
+// mosSignsOurs: MOS's script signing the request that lies on the stick, which is ours.
+func (f *fake) mosSignsOurs() {
+	rc, _ := os.ReadFile(filepath.Join(f.SSL, "root/ca.crt"))
+	rk, _ := os.ReadFile(filepath.Join(f.SSL, "root/ca.key"))
+	c, err := tls.X509KeyPair(rc, rk)
+	must(f.t, err)
+	mine, err := tls.X509KeyPair(f.file("nginx.crt"), f.file("nginx.key"))
+	must(f.t, err)
+	ca := made{c.Leaf, c.PrivateKey.(signer)}
+	l := issue(f.t, "nas.example.org", false, &ca, mine.PrivateKey.(signer), names("MOS.local"))
+	must(f.t, os.WriteFile(filepath.Join(f.SSL, "nginx.crt"), l.pem(), 0o600))
+}
+
 // mosGenerates does what MOS's init script does on "recreate certificates".
 func (f *fake) mosGenerates() {
 	rc, _ := os.ReadFile(filepath.Join(f.SSL, "root/ca.crt"))

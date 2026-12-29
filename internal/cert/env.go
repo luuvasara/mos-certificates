@@ -30,6 +30,8 @@ type Env struct {
 	Now       func() time.Time
 	Run       func(name string, args ...string) (string, error)
 	Running   func() bool
+	Busy      func() bool                                    // MOS's own nginx script is at work; nil: never
+	HupStray  func() (bool, error)                           // reload an nginx the pid file does not know; false: there is none
 	Served    func(addr string) ([]*x509.Certificate, error) // the whole chain sent, the server's own first
 	Notify    func(title, message, priority string) error
 	Addresses func() ([]Address, error)
@@ -59,6 +61,7 @@ type State struct {
 	Noticed       []string  `json:"noticed,omitempty"`
 	FolderChecked time.Time `json:"folder_checked,omitzero"`
 	FolderProblem string    `json:"folder_problem,omitempty"`
+	Unproven      string    `json:"unproven,omitempty"` // put back, not yet seen served: what to say then
 	FetchTried    time.Time `json:"fetch_tried,omitzero"`
 	FetchOK       time.Time `json:"fetch_ok,omitzero"`
 	FetchFails    int       `json:"fetch_fails,omitempty"` // tries in a row

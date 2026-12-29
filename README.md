@@ -27,7 +27,7 @@ that root is installed, and also for every other name or address you open the pa
 
 - The old files are kept. After writing, nginx tests the configuration and reloads (no restart), and the plugin fetches
   the page and compares fingerprints. If anything fails, the old certificate is put back.
-- "Recreate certificates" pressed in MOS: yours is put back within a minute, with a notification.
+- "Recreate certificates" pressed in MOS: yours is put back within a minute (ex. press it, wait, reload the page), with a notification once the web server is seen serving it again. The check leaves MOS's nginx script alone while it runs, and tries every minute until it succeeded.
 - The stick pulled during a write, or files that do not belong together: within a minute a kept copy is put back.
 - A full stick: nothing changes.
 - A renewal in your folder that is faulty, or has lost a name: not taken, and you are told once.

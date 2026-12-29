@@ -36,10 +36,10 @@ internal/cert/store.go~~action := "reload"~~action := "restart"
 internal/cert/store.go~~removeIfThere(e.kept("current.pem")), removeIfThere~~removeIfThere(e.kept("none")), removeIfThere
 internal/cert/store.go~~os.RemoveAll(e.dir()), ~~
 internal/cert/store.go~~action := "restart"\n\tif !e.Running() {~~action := "restart"\n\tif false {
-internal/cert/check_run.go~~if e.isMOS(leaf) || slices.Contains(s.Ours, Fingerprint(leaf)) {~~if true {
+internal/cert/check_run.go~~if byMOS || slices.Contains(s.Ours, Fingerprint(leaf)) {~~if true {
 internal/cert/check_run.go~~return e.repair(s)~~return nil
 internal/cert/check_run.go~~if !ours(s.Mode) && s.Mode != ModeOther && (!on || len(f.crt)+len(f.key) == 0) {~~if false && !on {
-internal/cert/check_run.go~~on && ours(s.Mode) && e.Running()~~on && e.Running()
+internal/cert/check_run.go~~on && ours(s.Mode) {~~on {
 internal/cert/check_run.go~~d >= time.Hour || d < -time.Hour~~d >= 0 || d < -time.Hour
 internal/cert/check_run.go~~!slices.Contains(s.Noticed, key)~~true
 internal/cert/check_run.go~~!slices.Contains(s.Noticed, key) && e.Notify~~true && e.Notify
@@ -60,6 +60,10 @@ internal/cert/fetch.go~~e.Now().Year() >= earliestNow && ~~
 internal/cert/fetch.go~~s.FetchFails >= fetchFails {~~s.FetchFails >= 1 {
 internal/cert/fetch.go~~if s.FetchFails > 0 {~~if false {
 internal/cert/store.go~~drop = removeIfThere(e.kept(fetchFile))~~
+internal/cert/check_run.go~~if e.Busy != nil && e.Busy() {~~if false {
+internal/cert/check_run.go~~byMOS := e.signedByMOS(leaf) &&~~byMOS := e.isMOS(leaf) &&
+internal/cert/check_run.go~~if s.Unproven != "" || err == nil~~if err == nil
+internal/cert/store.go~~if action == "reload" && e.HupStray != nil {~~if false {
 LIST
 rm -rf /tmp/mutant /tmp/mutant.log
 echo "mutants caught: $caught, not caught: $missed"

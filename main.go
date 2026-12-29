@@ -31,8 +31,10 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"certificates/internal/cert"
@@ -52,17 +54,66 @@ func notify(title, message, priority string) error {
 }
 
 // running: nginx's main process is there.
+// master is nginx's master process: the one in the pid file, else any there is.
+// The second value says whether the pid file knows it.
+func master() (int, bool) {
+	if b, err := os.ReadFile("/run/nginx.pid"); err == nil {
+		pid, err := strconv.Atoi(strings.TrimSpace(string(b)))
+		if err == nil && pid > 1 && strings.HasPrefix(cmdline(pid), "nginx: master process") {
+			return pid, true
+		}
+	}
+	for _, pid := range processes() {
+		if strings.HasPrefix(cmdline(pid), "nginx: master process") {
+			return pid, false
+		}
+	}
+	return 0, false
+}
+
+func processes() []int {
+	list, _ := os.ReadDir("/proc")
+	var pids []int
+	for _, d := range list {
+		if pid, err := strconv.Atoi(d.Name()); err == nil && pid > 1 {
+			pids = append(pids, pid)
+		}
+	}
+	return pids
+}
+
+// cmdline is a process's arguments, each ending in a zero byte; empty when gone.
+func cmdline(pid int) string {
+	b, _ := os.ReadFile(fmt.Sprintf("/proc/%d/cmdline", pid))
+	return string(b)
+}
+
 func running() bool {
-	b, err := os.ReadFile("/run/nginx.pid")
-	if err != nil {
+	pid, _ := master()
+	return pid > 0
+}
+
+func hupStray() (bool, error) {
+	pid, known := master()
+	if pid == 0 || known {
+		return false, nil
+	}
+	return true, syscall.Kill(pid, syscall.SIGHUP)
+}
+
+var notBusy bool // set by test builds only
+
+// busy: MOS runs its nginx script, ex. for Recreate certificates.
+func busy() bool {
+	if notBusy {
 		return false
 	}
-	pid, err := strconv.Atoi(strings.TrimSpace(string(b)))
-	if err != nil || pid < 2 {
-		return false
+	for _, pid := range processes() {
+		if args := strings.Split(cmdline(pid), "\x00"); slices.Contains(args, "/etc/init.d/nginx") {
+			return true
+		}
 	}
-	comm, err := os.ReadFile(fmt.Sprintf("/proc/%d/comm", pid))
-	return err == nil && strings.TrimSpace(string(comm)) == "nginx"
+	return false
 }
 
 func command(name string, args ...string) (string, error) {
@@ -91,7 +142,7 @@ func system() *cert.Env {
 		SSL: "/boot/config/system/ssl", Live: "/etc/nginx/ssl", NginxConf: "/etc/nginx/nginx.conf",
 		RunDir: "/run/mos-certificates", Settings: "/boot/optional/plugins/certificates/settings.json",
 		SystemJSON: "/boot/config/system.json", IfInet6: "/proc/net/if_inet6",
-		Now: time.Now, Run: command, Running: running, Served: cert.Dial, Notify: notify, Roots: roots,
+		Now: time.Now, Run: command, Running: running, HupStray: hupStray, Busy: busy, Served: cert.Dial, Notify: notify, Roots: roots,
 		Wait: 10 * time.Second,
 	}
 	e.Addresses = e.SystemAddresses

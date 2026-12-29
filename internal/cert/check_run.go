@@ -75,6 +75,11 @@ func (e *Env) once(s *State, key, message string) {
 // from starting, puts ours back after MOS made new ones, renews what is renewed
 // here, and warns before the certificate ends. It holds the lock.
 func (e *Env) Check() error {
+	// In the middle of "Recreate certificates" or a restart the files are half
+	// made: whatever is done now is undone or mixed up. The next minute will do.
+	if e.Busy != nil && e.Busy() {
+		return nil
+	}
 	e.sweep()
 	if err := e.resend(); err != nil {
 		return err
@@ -99,22 +104,29 @@ func (e *Env) Check() error {
 		}
 	}
 	if p, cur, ok := e.readKept("current.pem"); ok && ours(s.Mode) && Fingerprint(cur) != Fingerprint(leaf) {
-		if e.isMOS(leaf) || slices.Contains(s.Ours, Fingerprint(leaf)) {
+		// Also what MOS's script signed over our request while the check was at
+		// work: MOS's root, but not a certificate that was chosen here.
+		byMOS := e.signedByMOS(leaf) && !slices.Contains(s.Ours, Fingerprint(leaf))
+		if byMOS || slices.Contains(s.Ours, Fingerprint(leaf)) {
+			// What MOS's script signed over our request is not kept as MOS's own.
 			if e.isMOS(leaf) {
 				if err := e.keep("mos.pem", Pair{Chain: f.crt, Key: f.key}); err != nil {
 					return err
 				}
 			}
-			next := files{p.Chain, p.Key, f.csr}
-			wasMOS := e.isMOS(leaf)
-			if err := errors.Join(e.writeLive(next), e.apply(next)); err != nil {
-				return e.failed(s, "Your certificate could not be put back: "+err.Error(), err)
-			}
 			what := "A change that was cut off was finished: the certificate you chose last is in use."
-			if wasMOS {
+			if byMOS {
 				what = "MOS made new certificates (ex. Recreate certificates was pressed). Yours was put back; to go back to MOS's own, use the Certificates page."
 			}
-			e.notify(what, "normal")
+			// Noted first: it is said, and done with, only once nginx is seen serving it.
+			s.Unproven = what
+			if err := e.saveState(s); err != nil {
+				return err
+			}
+			next := files{p.Chain, p.Key, f.csr}
+			if err := e.writeLive(next); err != nil {
+				return e.failed(s, "Your certificate could not be put back: "+err.Error(), err)
+			}
 			f, leaf = next, cur
 		} else {
 			s.Mode = ModeOther
@@ -122,13 +134,24 @@ func (e *Env) Check() error {
 			return e.saveState(s)
 		}
 	}
-	// The files are right but nginx shows something else, ex. a reload that was cut off.
-	if addr, on := e.HTTPS(); on && ours(s.Mode) && e.Running() {
-		if c, err := e.Served(addr); err == nil && chainPrint(c) != chainOf(f.crt) {
+	// The files are right but nginx shows something else, ex. a reload that was cut
+	// off or reached no process; or a put back that is not proven yet.
+	if addr, on := e.HTTPS(); on && ours(s.Mode) {
+		c, err := e.Served(addr)
+		if s.Unproven != "" || err == nil && chainPrint(c) != chainOf(f.crt) {
 			if err := e.apply(f); err != nil {
-				return e.failed(s, "The web page does not show the stored certificate: "+err.Error(), err)
+				what := "The web page does not show the stored certificate: "
+				if s.Unproven != "" {
+					what = "Your certificate could not be put back yet, it is tried again every minute: "
+				}
+				return e.failed(s, what+err.Error(), err)
 			}
 		}
+	}
+	if s.Unproven != "" { // with HTTPS off there is nothing to see
+		e.notify(s.Unproven, "normal")
+		s.Unproven = ""
+		s.Noticed = slices.DeleteFunc(s.Noticed, func(k string) bool { return k == "failed" })
 	}
 	switch s.Mode {
 	case ModeFolder:
