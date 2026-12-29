@@ -7,6 +7,9 @@
 //	use-upload [NAME] [anyway]
 //	check-folder [NAME]
 //	use-folder [NAME] [anyway]
+//	preview-local                 the names this server's own certificate would hold
+//	use-local [NAME] [anyway]
+//	root-ca                       MOS's root certificate (public), to install on devices
 //	restore-mos                   MOS's own certificate again
 //	check                         cron, every minute, and at start
 //	remove                        uninstall: MOS's own again, no key left behind
@@ -83,14 +86,15 @@ func system() *cert.Env {
 	e := &cert.Env{
 		SSL: "/boot/config/system/ssl", Live: "/etc/nginx/ssl", NginxConf: "/etc/nginx/nginx.conf",
 		RunDir: "/run/mos-certificates", Settings: "/boot/optional/plugins/certificates/settings.json",
-		SystemJSON: "/boot/config/system.json",
-		Now:        time.Now, Run: command, Running: running, Served: cert.Dial, Notify: notify, Roots: roots,
+		SystemJSON: "/boot/config/system.json", IfInet6: "/proc/net/if_inet6",
+		Now: time.Now, Run: command, Running: running, Served: cert.Dial, Notify: notify, Roots: roots,
 		Wait: 10 * time.Second,
 	}
+	e.Addresses = e.SystemAddresses
 	return e
 }
 
-var usage = errors.New("usage: mos-certificates status|inbox|discard|check-upload|use-upload|check-folder|use-folder|restore-mos|check|remove [NAME] [anyway]")
+var usage = errors.New("usage: mos-certificates status|inbox|discard|check-upload|use-upload|check-folder|use-folder|preview-local|use-local|root-ca|restore-mos|check|remove [NAME] [anyway]")
 
 func run(e *cert.Env, args []string, out io.Writer) error {
 	if len(args) == 0 || len(args) > 3 {
@@ -138,6 +142,12 @@ func run(e *cert.Env, args []string, out io.Writer) error {
 		answer, err = e.CheckFolder(name)
 	case "use-folder":
 		answer, err = e.UseFolder(name, confirmed)
+	case "preview-local":
+		answer, err = e.PreviewLocal()
+	case "use-local":
+		answer, err = e.UseLocal(name, confirmed)
+	case "root-ca":
+		answer, err = e.RootCA()
 	case "restore-mos":
 		err, answer = e.RestoreMOS(), ok
 	case "check":

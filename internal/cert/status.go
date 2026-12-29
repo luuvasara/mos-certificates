@@ -3,8 +3,44 @@ package cert
 import (
 	"errors"
 	"io/fs"
+	"os"
 	"path/filepath"
 )
+
+// Root is MOS's own certificate authority, the public half.
+type Root struct {
+	Info
+	PEM string `json:"pem"`
+}
+
+// RootCA gives the certificate a device has to trust. Never the key.
+func (e *Env) RootCA() (Root, error) {
+	c, err := e.rootCA()
+	if err != nil {
+		return Root{}, errors.New("MOS has no root certificate")
+	}
+	b, err := os.ReadFile(filepath.Join(e.SSL, "root", "ca.crt"))
+	if err != nil {
+		return Root{}, err
+	}
+	p, _ := pemOnlyCertificates(b)
+	return Root{*Describe(c, e.Now()), string(p)}, nil
+}
+
+// Preview is what this server's own certificate would hold.
+type Preview struct {
+	Names []Name `json:"names"`
+}
+
+// PreviewLocal changes nothing.
+func (e *Env) PreviewLocal() (Preview, error) {
+	s, err := e.ReadSettings()
+	if err != nil {
+		return Preview{}, err
+	}
+	n, err := e.Wanted(s.ExtraNames)
+	return Preview{n}, err
+}
 
 // Status is what the page shows. It holds nothing secret.
 type Status struct {
@@ -13,6 +49,7 @@ type Status struct {
 	Served        *Info    `json:"served,omitempty"`
 	Source        string   `json:"source"`
 	Covered       bool     `json:"covered"` // the name the page is open by
+	Missing       []string `json:"missing"` // this server's names it does not cover
 	Root          *Info    `json:"root,omitempty"`
 	Settings      Settings `json:"settings"`
 	FolderProblem string   `json:"folder_problem,omitempty"`
@@ -22,7 +59,7 @@ type Status struct {
 // Status reads; it changes nothing.
 func (e *Env) Status(inUse string) (Status, error) {
 	st := e.state()
-	s := Status{Mode: st.Mode, FolderProblem: st.FolderProblem, Problems: []string{}}
+	s := Status{Mode: st.Mode, FolderProblem: st.FolderProblem, Missing: []string{}, Problems: []string{}}
 	cfg, err := e.ReadSettings()
 	if err != nil {
 		s.Problems = append(s.Problems, "The settings cannot be read: "+err.Error())
@@ -56,5 +93,10 @@ func (e *Env) Status(inUse string) (Status, error) {
 	}
 	s.Served = Describe(leaf, e.Now())
 	s.Covered = inUse == "" || leaf.VerifyHostname(inUse) == nil
+	if list, err := e.Wanted(cfg.ExtraNames); err == nil {
+		s.Missing = Missing(leaf, list)
+	} else {
+		s.Problems = append(s.Problems, err.Error())
+	}
 	return s, nil
 }

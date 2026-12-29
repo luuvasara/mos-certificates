@@ -84,6 +84,11 @@ func (e *Env) Check() error {
 		if d := e.Now().Sub(s.FolderChecked); d >= time.Hour || d < -time.Hour {
 			e.refreshFolder(&s)
 		}
+	case ModeLocal:
+		if err := e.refreshLocal(leaf); err != nil {
+			return e.failed(s, "This server's certificate could not be made again: "+err.Error(), err)
+		}
+		s = e.state()
 	}
 	if err := e.saveState(s); err != nil {
 		return err

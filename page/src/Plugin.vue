@@ -21,6 +21,7 @@
           <div>Names: {{ status.served.names.join(', ') || 'none' }}</div>
           <div>Issued by {{ status.served.issuer }}, {{ status.served.key_type }}</div>
           <div>Ends <v-chip size="small" variant="tonal" :color="ends(status.served, status.settings.warn_days).color">{{ ends(status.served, status.settings.warn_days).text }}</v-chip></div>
+          <div v-if="status.missing.length">Not in it: {{ status.missing.join(', ') }}</div>
           <div class="text-caption text-medium-emphasis">SHA-256 {{ status.served.fingerprint }}<br>{{ status.source }}</div>
         </template>
         <div v-else-if="status">No certificate could be read.<div v-for="p in status.problems" :key="p">{{ p }}</div></div>
@@ -78,6 +79,36 @@
       </v-card-text>
     </v-card>
 
+    <v-card class="mb-4">
+      <v-card-title class="text-wrap">
+        This server's own certificate
+        <Help text="No public authority and no internet needed. MOS made a root certificate on this server; a certificate signed by it, with every name you use, stops the warning on each device where you install that root once." />
+      </v-card-title>
+      <v-card-text class="text-break">
+        <Field label="More names or addresses" note="Names your network gives this server that it does not know itself, ex. nas.home.arpa or a VPN address. Separate with commas.">
+          <div class="d-flex align-center ga-2">
+            <v-text-field v-model="extra" density="compact" hide-details aria-label="More names or addresses" />
+            <v-btn size="small" variant="tonal" :disabled="!!busy" @click="preview">Show names</v-btn>
+          </div>
+        </Field>
+        <div v-if="names" class="mt-2">
+          <div v-for="n in names" :key="n.value">{{ n.value }} <span class="text-medium-emphasis">({{ n.why }})</span></div>
+        </div>
+        <v-btn class="mt-3" color="primary" :loading="busy === 'local'" :disabled="!!busy" @click="useLocal(false)">Make and use</v-btn>
+        <div class="text-caption mt-1">Made again by itself before it ends and when this server gets a new address. It lasts 397 days.</div>
+        <Report :report="localReport" :done="localDone" :busy="busy === 'local'" @use="useLocal" />
+
+        <h3 class="text-subtitle-1 mt-4">Trust it on your devices</h3>
+        <div v-if="status?.root">Root certificate “{{ status.root.subject }}”, ends {{ day(status.root.not_after) }}<br>
+          <span class="text-caption text-medium-emphasis">SHA-256 {{ status.root.fingerprint }}</span></div>
+        <div class="mt-1">Install it only on your own devices: whoever holds MOS's root key, on the USB stick, can make certificates those devices trust.</div>
+        <v-btn class="my-2" variant="tonal" prepend-icon="mdi-download" :disabled="!!busy" @click="download">Download root certificate</v-btn>
+        <ul class="pl-5">
+          <li v-for="g in guides" :key="g.device"><strong>{{ g.device }}:</strong> {{ g.steps }} <a :href="g.link" target="_blank" rel="noopener">{{ g.source }}</a></li>
+        </ul>
+      </v-card-text>
+    </v-card>
+
     <v-card>
       <v-card-title class="text-wrap">
         Back to MOS's certificate
@@ -105,7 +136,7 @@ import { certs, saveSettings, stage } from './api.js';
 import Field from './Field.vue';
 import Help from './Help.vue';
 import Report from './Report.vue';
-import { ends, filesProblem, folderProblem, hostOf, modes, pasteProblem, verdict, warnProblem } from './view.js';
+import { day, ends, filesProblem, folderProblem, hostOf, modes, pasteProblem, rootFile, verdict, warnProblem } from './view.js';
 
 const host = hostOf(window.location.hostname);
 const secure = window.location.protocol === 'https:';
@@ -120,8 +151,21 @@ const folder = reactive({ folder: '', cert_file: 'fullchain.pem', key_file: 'pri
 const report = ref(null);
 const done = ref('');
 const problem = ref('');
+const extra = ref('');
+const names = ref(null);
+const localReport = ref(null);
+const localDone = ref('');
 const warnDays = ref(21);
 const sure = ref(false);
+
+const guides = [
+  { device: 'Windows', steps: 'from an administrator prompt: certutil -addstore Root mos-root-certificate.crt', source: 'Microsoft on certificate stores', link: 'https://learn.microsoft.com/en-us/windows-server/identity/ad-cs/inspect-certificates-manage-certificate-stores' },
+  { device: 'macOS', steps: 'drag the file into Keychain Access, then open it and set Trust to “Always Trust”.', source: 'Apple guide', link: 'https://support.apple.com/guide/keychain-access/change-the-trust-settings-of-a-certificate-kyca11871/mac' },
+  { device: 'iPhone and iPad', steps: 'open the file, install the profile, then Settings, General, About, Certificate Trust Settings, and switch it on.', source: 'Apple guide', link: 'https://support.apple.com/en-us/102390' },
+  { device: 'Android', steps: 'Settings, Security and privacy, More security settings, Encryption and credentials, Install a certificate, CA certificate, Install anyway. Menu names differ between phones.', source: 'Emteria guide', link: 'https://emteria.com/blog/install-root-certificate-android' },
+  { device: 'Chrome on Linux', steps: 'open chrome://certificate-manager, Local certificates, Installed by you, and import it under Trusted certificates.', source: 'Motorcortex guide', link: 'https://docs.motorcortex.io/docs/getting-started/connect-your-pc/install-a-browser-certificate/ubuntu/' },
+  { device: 'Firefox', steps: 'Settings, Privacy & Security, View Certificates, Authorities, Import, and trust it for websites.', source: 'Mozilla wiki', link: 'https://wiki.mozilla.org/CA/Changing_Trust_Settings' },
+];
 
 async function refresh() {
   try {
@@ -189,10 +233,35 @@ async function store(changes) {
 
 const saveWarn = () => act('warn', () => store({ warn_days: Number(warnDays.value) }));
 
+const preview = () => act('preview', async () => {
+  await store({ extra_names: extra.value.trim() });
+  names.value = (await certs('preview-local')).names;
+});
+
+function useLocal(anyway) {
+  act('local', async () => {
+    localDone.value = '';
+    await store({ extra_names: extra.value.trim() });
+    const r = await certs('use-local', host, ...(anyway === true ? ['anyway'] : []));
+    localReport.value = r;
+    if (verdict(r) === 'ready' || (anyway === true && r.ok)) localDone.value = 'In use. Install the root certificate below on your devices, then reload.';
+    await refresh();
+  });
+}
+
+const download = () => act('download', async () => {
+  const { pem } = await certs('root-ca');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([pem], { type: 'application/x-x509-ca-cert' }));
+  a.download = rootFile;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+
 const restore = () => act('restore', async () => {
   await certs('restore-mos');
   sure.value = false;
-  report.value = null;
+  report.value = localReport.value = null;
   await refresh();
 });
 
@@ -207,6 +276,7 @@ onMounted(async () => {
   if (!status.value) return;
   const s = status.value.settings;
   Object.assign(folder, { folder: s.folder, cert_file: s.cert_file, key_file: s.key_file });
+  extra.value = s.extra_names;
   warnDays.value = s.warn_days;
 });
 </script>

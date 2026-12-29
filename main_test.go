@@ -23,9 +23,10 @@ func env(t *testing.T) *cert.Env {
 	return &cert.Env{SSL: filepath.Join(d, "ssl"), Live: filepath.Join(d, "etc"), NginxConf: filepath.Join(d, "nginx.conf"),
 		RunDir: filepath.Join(d, "run"), Settings: filepath.Join(d, "settings.json"), SystemJSON: filepath.Join(d, "system.json"),
 		Now: time.Now, Running: func() bool { return false },
-		Run:    func(string, ...string) (string, error) { return "", errors.New("not in this test") },
-		Served: func(string) (*x509.Certificate, error) { return nil, errors.New("not in this test") },
-		Notify: func(string, string, string) {},
+		Run:       func(string, ...string) (string, error) { return "", errors.New("not in this test") },
+		Served:    func(string) (*x509.Certificate, error) { return nil, errors.New("not in this test") },
+		Notify:    func(string, string, string) {},
+		Addresses: func() ([]cert.Address, error) { return nil, nil },
 	}
 }
 

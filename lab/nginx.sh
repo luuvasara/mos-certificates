@@ -112,9 +112,14 @@ ok "back to MOS's certificate" shows "$newmos"
 ok "and MOS mode" test "$(mode)" = ""
 ok "no copy of the key is left" test ! -e $ssl/plugin-certificates/current.pem
 
-"$bin" use-upload nas.example.org >/dev/null 2>&1
-upload "$bin" a-chain.pem a.key
-"$bin" use-upload nas.example.org >/dev/null
+# This server's own certificate.
+"$bin" use-local nas.example.org >local.json
+ok "the own certificate is used" test "$(mode)" = local
+for name in nas nas.example.org nas.local localhost; do
+	ok "MOS's root vouches for $name" page $ssl/root/ca.crt "$name"
+done
+ok "control: not for another name" not page $ssl/root/ca.crt other.lan
+ok "openssl accepts the chain for a server" openssl verify -purpose sslserver -CAfile $ssl/root/ca.crt $ssl/nginx.crt
 "$bin" remove
 ok "uninstall leaves MOS's certificate served" shows "$newmos"
 ok "and no kept key" test ! -e $ssl/plugin-certificates

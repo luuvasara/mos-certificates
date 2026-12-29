@@ -405,3 +405,45 @@ func TestFolder(t *testing.T) {
 		t.Fatalf("served %s, notes %v", f.servedCN(), f.notes)
 	}
 }
+
+func TestLocal(t *testing.T) {
+	f := newFake(t)
+	must(t, os.WriteFile(f.SystemJSON, []byte(`{"hostname":"nas","webui":{"local_dns_searchname":"example.org"}}`), 0o600))
+	addr := []Address{{"br0", "192.168.1.10"}, {"docker0", "172.17.0.1"}, {"br0", "fe80::1"}, {"veth12", "10.9.9.9"}}
+	f.Env.Addresses = func() ([]Address, error) { return addr, nil }
+	must(t, os.WriteFile(f.Env.Settings, []byte(`{"extra_names":"files.example.org, 10.0.0.9"}`), 0o600))
+	rep, err := f.UseLocal("192.168.1.10", false)
+	must(t, err)
+	c, _ := leafOf(f.served)
+	for _, n := range []string{"nas", "nas.example.org", "nas.local", "localhost", "192.168.1.10", "127.0.0.1", "files.example.org", "10.0.0.9"} {
+		if c.VerifyHostname(n) != nil {
+			t.Errorf("missing %s: %+v", n, rep)
+		}
+	}
+	for _, n := range []string{"172.17.0.1", "10.9.9.9", "fe80::1", "MOS.local"} {
+		if c.VerifyHostname(n) == nil {
+			t.Error("should not be in it:", n)
+		}
+	}
+	roots := x509.NewCertPool()
+	roots.AppendCertsFromPEM(f.file("root/ca.crt"))
+	if _, err := c.Verify(x509.VerifyOptions{Roots: roots, DNSName: "nas.example.org", CurrentTime: now}); err != nil {
+		t.Error("MOS's root does not vouch for it:", err)
+	}
+	// A new address: made again. An address that goes away: left alone.
+	first := f.file("nginx.crt")
+	addr = addr[1:]
+	must(t, f.Check())
+	if !bytes.Equal(f.file("nginx.crt"), first) {
+		t.Error("made again although nothing is missing")
+	}
+	addr = append(addr, Address{"br0", "192.168.1.77"})
+	must(t, f.Check())
+	c, _ = leafOf(f.served)
+	if c.VerifyHostname("192.168.1.77") != nil {
+		t.Error("the new address is missing", f.notes)
+	}
+	if _, err := f.Wanted("bad name;rm"); err == nil {
+		t.Error("a bad extra name was taken")
+	}
+}

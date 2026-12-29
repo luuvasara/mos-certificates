@@ -44,6 +44,8 @@ internal/cert/check_run.go~~!slices.Contains(s.Noticed, key)~~true
 internal/cert/source.go~~problem("it is no longer valid for " + n)\n\t\t\t\t\treturn~~
 internal/cert/source.go~~if !r.OK || r.NeedsConfirm && !confirmed {\n\t\treturn r, nil\n\t}\n\tif err := e.Install(p, ModeOwn)~~if !r.OK {\n\t\treturn r, nil\n\t}\n\tif err := e.Install(p, ModeOwn)
 internal/cert/source.go~~return r, e.Discard()~~return r, nil
+internal/cert/local.go~~slices.ContainsFunc(internal, func(p string) bool { return strings.HasPrefix(a.Interface, p) })~~false
+internal/cert/local.go~~case len(missing) > 0:~~case false && len(missing) > 0:
 LIST
 rm -rf /tmp/mutant /tmp/mutant.log
 echo "mutants caught: $caught, not caught: $missed"

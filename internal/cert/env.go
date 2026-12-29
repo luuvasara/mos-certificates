@@ -25,14 +25,16 @@ type Env struct {
 	RunDir     string // memory: the lock and the folder uploads land in
 	Settings   string
 	SystemJSON string
+	IfInet6    string
 
-	Now     func() time.Time
-	Run     func(name string, args ...string) (string, error)
-	Running func() bool
-	Served  func(addr string) (*x509.Certificate, error)
-	Notify  func(title, message, priority string)
-	Roots   *x509.CertPool
-	Wait    time.Duration // how long a reload may take to show
+	Now       func() time.Time
+	Run       func(name string, args ...string) (string, error)
+	Running   func() bool
+	Served    func(addr string) (*x509.Certificate, error)
+	Notify    func(title, message, priority string)
+	Addresses func() ([]Address, error)
+	Roots     *x509.CertPool
+	Wait      time.Duration // how long a reload may take to show
 }
 
 // The kinds of certificate in MOS's files.

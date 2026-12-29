@@ -10,6 +10,9 @@ that root is installed, and also for every other name or address you open the pa
   every hour). Before anything changes it checks that the key belongs to the certificate, that the chain is complete, the
   dates, the names against the address you are using, and the kind of key. An encrypted key or a `.pfx` file is named,
   with the command that converts it.
+- **This server's own certificate**: one certificate with every name and address the server is reached by, signed by
+  MOS's root. You install that root once on each device. Needs no internet. Made again before it ends and when the server
+  gets a new address.
 - Shows what is served now, with names, issuer, days left and fingerprint, and sends a MOS notification before it ends.
 - **Back to MOS's certificate**, any time. Uninstalling does the same and deletes the kept keys.
 
