@@ -3,7 +3,7 @@
     <v-alert v-if="error" type="error" variant="tonal" class="mb-4"><span class="text-high-emphasis">{{ error }}</span></v-alert>
     <v-alert v-if="!secure" type="warning" variant="tonal" class="mb-4">
       <span class="text-high-emphasis">This page is open without HTTPS: a private key you upload or paste would cross your network readable. Switch HTTPS on
-      under Settings, System first, or use “This server's own certificate” or a folder, which send no key.</span>
+      under Settings, System first, or use “This server's own certificate” or a folder, which send no key. Fetching from a certificate manager sends its API keys the same way.</span>
     </v-alert>
 
     <v-card class="mb-4">
@@ -25,6 +25,12 @@
             <span class="text-high-emphasis">{{ ends(status.served, status.settings.warn_days).text }}</span>
           </v-chip></div>
           <div v-if="status.missing.length">Not in it: {{ status.missing.join(', ') }}</div>
+          <div v-if="status.mode === 'fetch' && status.fetch" class="my-2">
+            <v-alert v-if="status.fetch.problem" type="warning" variant="tonal" density="compact" class="mb-2"><span class="text-high-emphasis">The last fetch failed: {{ status.fetch.problem }}. The present certificate stays in use; it is tried again every hour.</span></v-alert>
+            <div>Fetched from {{ urlHost(status.fetch.cert_url) }}<span v-if="status.fetch.last_ok">, last on {{ day(status.fetch.last_ok) }}</span></div>
+            <v-btn class="mt-1" size="small" variant="tonal" :loading="busy === 'now'" :disabled="!!busy" @click="fetchNow">Fetch now</v-btn>
+            <div v-if="fetched" class="mt-1" role="status">{{ fetched }}</div>
+          </div>
           <div class="text-caption text-medium-emphasis">SHA-256 {{ status.served.fingerprint }}<br>{{ status.source }}</div>
         </template>
         <div v-else-if="status">No certificate could be read.<div v-for="p in status.problems" :key="p">{{ p }}</div></div>
@@ -49,6 +55,7 @@
           <v-tab value="upload">Upload</v-tab>
           <v-tab value="paste">Paste</v-tab>
           <v-tab value="folder">From a folder</v-tab>
+          <v-tab value="fetch">From a certificate manager</v-tab>
         </v-tabs>
         <div v-if="tab === 'upload'">
           <Field label="Certificate and key files" note="Choose them together, ex. fullchain.pem and privkey.pem. PEM text, the key without a password. The server keeps them in memory until used.">
@@ -64,6 +71,27 @@
             <v-textarea v-model="key" style="-webkit-text-security: disc" rows="5" density="compact" hide-details spellcheck="false" autocomplete="off" aria-label="Private key" @update:model-value="report = null" />
           </Field>
           <v-btn class="mt-3" variant="tonal" :loading="busy === 'check'" :disabled="!!busy" @click="check">Check</v-btn>
+        </div>
+        <div v-else-if="tab === 'fetch'">
+          <div class="mb-1">The server fetches certificate and key itself, once a day, and uses a new one when it changed. Made for
+            <a href="https://www.certwarden.com/" target="_blank" rel="noopener">Cert Warden</a>; any server that answers two https addresses with PEM text works.</div>
+          <Field label="Certificate address" note="ex. https://certwarden.example.org/certwarden/api/v1/download/certificates/nas, where nas is the certificate's name in Cert Warden. The answer holds the whole chain.">
+            <v-text-field v-model="fetch.cert_url" density="compact" hide-details spellcheck="false" autocomplete="off" aria-label="Certificate address" @update:model-value="report = null" />
+          </Field>
+          <Field label="Certificate API key" :note="keyNote(status?.fetch?.cert_key_hint, 'the certificate')">
+            <v-text-field v-model="fetch.cert_api_key" type="password" density="compact" hide-details autocomplete="off" aria-label="Certificate API key" @update:model-value="report = null" />
+          </Field>
+          <Field label="Private key address" note="ex. https://certwarden.example.org/certwarden/api/v1/download/privatekeys/nas, where nas is the private key's name in Cert Warden.">
+            <v-text-field v-model="fetch.key_url" density="compact" hide-details spellcheck="false" autocomplete="off" aria-label="Private key address" @update:model-value="report = null" />
+          </Field>
+          <Field label="Private key API key" :note="keyNote(status?.fetch?.key_key_hint, 'the private key')">
+            <v-text-field v-model="fetch.key_api_key" type="password" density="compact" hide-details autocomplete="off" aria-label="Private key API key" @update:model-value="report = null" />
+          </Field>
+          <Field label="Own authority (optional)" note="Only when the manager's address is signed by an authority of your own: its certificate, from -----BEGIN CERTIFICATE----- to the end line. Public authorities are known already. There is no switch to skip the check.">
+            <v-textarea v-model="fetch.ca" rows="3" density="compact" hide-details spellcheck="false" autocomplete="off" aria-label="Own authority" @update:model-value="report = null" />
+          </Field>
+          <div class="text-caption mt-2">Both API keys are kept on the USB stick, where files have no permissions: whoever holds the stick can read them, and with them fetch your private key.</div>
+          <v-btn class="mt-3" variant="tonal" :loading="busy === 'check'" :disabled="!!busy" @click="check">Fetch and check</v-btn>
         </div>
         <div v-else>
           <Field label="Folder" note="A folder on this server where something else puts renewed certificates, ex. /mnt/cache/certificates. Looking there every hour wakes a sleeping disk: a pool on SSD is better.">
@@ -116,7 +144,7 @@
     <v-card>
       <v-card-title class="text-wrap">
         Back to MOS's certificate
-        <Help text="Puts MOS's own certificate back and deletes this plugin's copies of your private key. Uninstalling the plugin does the same." />
+        <Help text="Puts MOS's own certificate back and deletes this plugin's copies of your private key and any stored API keys. Uninstalling the plugin does the same." />
       </v-card-title>
       <v-card-text>
         <v-btn v-if="!sure" variant="tonal" :disabled="!!busy || !status || status.mode === ''" @click="sure = true">Restore MOS's certificate</v-btn>
@@ -143,7 +171,7 @@ import { certs, saveSettings, stage } from './api.js';
 import Field from './Field.vue';
 import Help from './Help.vue';
 import Report from './Report.vue';
-import { day, ends, filesProblem, folderProblem, hostOf, modes, pasteProblem, rootFile, verdict, warnProblem } from './view.js';
+import { day, ends, fetchProblem, urlHost, filesProblem, folderProblem, hostOf, modes, pasteProblem, rootFile, verdict, warnProblem } from './view.js';
 
 const host = hostOf(window.location.hostname);
 const secure = window.location.protocol === 'https:';
@@ -156,6 +184,8 @@ const chain = ref('');
 const key = ref('');
 const folder = reactive({ folder: '', cert_file: 'fullchain.pem', key_file: 'privkey.pem' });
 const report = ref(null);
+const fetch = reactive({ cert_url: '', key_url: '', cert_api_key: '', key_api_key: '', ca: '' });
+const fetched = ref('');
 const done = ref('');
 const problem = ref('');
 const extra = ref('');
@@ -202,12 +232,16 @@ function check() {
   done.value = '';
   if (tab.value === 'upload') problem.value = filesProblem(files.value);
   else if (tab.value === 'paste') problem.value = pasteProblem(chain.value, key.value);
+  else if (tab.value === 'fetch') problem.value = fetchProblem(fetch, status.value?.fetch);
   else problem.value = folderProblem(folder);
   if (problem.value) return;
   act('check', async () => {
     if (tab.value === 'folder') {
       await store({ folder: folder.folder.trim(), cert_file: folder.cert_file.trim(), key_file: folder.key_file.trim() });
       report.value = await certs('check-folder', host);
+    } else if (tab.value === 'fetch') {
+      await stage(request());
+      report.value = await certs('check-fetch', host);
     } else {
       await stage(uploadList());
       report.value = await certs('check-upload', host);
@@ -218,18 +252,30 @@ function check() {
 function use(anyway) {
   act('use', async () => {
     const extraArgs = anyway ? ['anyway'] : [];
-    if (tab.value !== 'folder') await stage(uploadList()); // unused uploads are removed after 10 minutes
-    const r = await certs(tab.value === 'folder' ? 'use-folder' : 'use-upload', host, ...extraArgs);
+    if (tab.value !== 'folder') await stage(tab.value === 'fetch' ? request() : uploadList()); // unused uploads are removed after 10 minutes
+    const r = await certs({ folder: 'use-folder', fetch: 'use-fetch' }[tab.value] || 'use-upload', host, ...extraArgs);
     report.value = r;
     if (verdict(r) === 'ready' || (anyway && r.ok)) {
       done.value = 'In use. Reload this page to have your browser look at it.';
       key.value = '';
       chain.value = '';
       files.value = [];
+      fetch.cert_api_key = fetch.key_api_key = '';
     }
     await refresh();
   });
 }
+
+// The addresses and API keys go the way an uploaded key goes: into the server's memory, never as an argument.
+const request = () => [new Blob([JSON.stringify(fetch)])];
+
+const keyNote = (hint, what) => `The API key of ${what}, shown in Cert Warden on its page. ${hint ? `One is stored (${hint}): leave empty to keep it.` : 'It is never shown again after saving.'}`;
+
+const fetchNow = () => act('now', async () => {
+  fetched.value = '';
+  fetched.value = (await certs('fetch-now')).message;
+  await refresh();
+});
 
 // The settings file holds no secrets.
 async function store(changes) {
@@ -283,6 +329,8 @@ onMounted(async () => {
   if (!status.value) return;
   const s = status.value.settings;
   Object.assign(folder, { folder: s.folder, cert_file: s.cert_file, key_file: s.key_file });
+  const f = status.value.fetch;
+  if (f) Object.assign(fetch, { cert_url: f.cert_url, key_url: f.key_url, ca: f.ca || '' });
   extra.value = s.extra_names;
   warnDays.value = s.warn_days;
 });

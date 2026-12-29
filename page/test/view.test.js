@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { day, ends, filesProblem, folderProblem, hostOf, pasteProblem, verdict, warnProblem } from '../src/view.js';
+import { day, ends, fetchProblem, filesProblem, folderProblem, hostOf, pasteProblem, verdict, warnProblem } from '../src/view.js';
 
 const inDays = (n) => ({ days_left: Math.floor(n), not_after: new Date(Date.now() + n * 86400000).toISOString() });
 
@@ -45,4 +45,14 @@ test('folder, days and verdict', () => {
   assert.equal(verdict({ ok: false, needs_confirm: true }), 'refused');
   assert.equal(verdict({ ok: true, needs_confirm: true }), 'confirm');
   assert.equal(verdict({ ok: true }), 'ready');
+});
+
+test('fetching: https, and a key unless one is stored for that server', () => {
+  const f = { cert_url: 'https://cw.example.org/c/nas', key_url: 'https://cw.example.org/k/nas', cert_api_key: 'a', key_api_key: 'b' };
+  assert.equal(fetchProblem(f), '');
+  assert.match(fetchProblem({ ...f, cert_url: 'http://cw.example.org/c' }), /https/);
+  assert.match(fetchProblem({ ...f, key_url: 'https://u:p@cw.example.org/k' }), /https/);
+  assert.match(fetchProblem({ ...f, key_api_key: '' }), /API key of the private key/);
+  assert.equal(fetchProblem({ ...f, key_api_key: '' }, { key_url: 'https://cw.example.org/k/old' }), '');
+  assert.ok(fetchProblem({ ...f, key_api_key: '' }, { key_url: 'https://other.example.org/k' }));
 });

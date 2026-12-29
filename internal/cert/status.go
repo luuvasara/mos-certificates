@@ -44,22 +44,26 @@ func (e *Env) PreviewLocal() (Preview, error) {
 
 // Status is what the page shows. It holds nothing secret.
 type Status struct {
-	Mode          string   `json:"mode"`
-	HTTPS         bool     `json:"https"`
-	Served        *Info    `json:"served,omitempty"`
-	Source        string   `json:"source"`
-	Covered       bool     `json:"covered"` // the name the page is open by
-	Missing       []string `json:"missing"` // this server's names it does not cover
-	Root          *Info    `json:"root,omitempty"`
-	Settings      Settings `json:"settings"`
-	FolderProblem string   `json:"folder_problem,omitempty"`
-	Problems      []string `json:"problems"`
+	Mode          string       `json:"mode"`
+	HTTPS         bool         `json:"https"`
+	Served        *Info        `json:"served,omitempty"`
+	Source        string       `json:"source"`
+	Covered       bool         `json:"covered"` // the name the page is open by
+	Missing       []string     `json:"missing"` // this server's names it does not cover
+	Root          *Info        `json:"root,omitempty"`
+	Settings      Settings     `json:"settings"`
+	FolderProblem string       `json:"folder_problem,omitempty"`
+	Problems      []string     `json:"problems"`
+	Fetch         *FetchStatus `json:"fetch,omitempty"`
 }
 
 // Status reads; it changes nothing.
 func (e *Env) Status(inUse string) (Status, error) {
 	st := e.state()
 	s := Status{Mode: st.Mode, FolderProblem: st.FolderProblem, Missing: []string{}, Problems: []string{}}
+	if c, err := e.fetchConfig(); err == nil {
+		s.Fetch = &FetchStatus{CertURL: c.CertURL, KeyURL: c.KeyURL, CA: c.CA, CertKeyHint: hint(c.CertKey), KeyKeyHint: hint(c.KeyKey), LastOK: st.FetchOK, Problem: st.FetchProblem}
+	}
 	cfg, err := e.ReadSettings()
 	if err != nil {
 		s.Problems = append(s.Problems, "The settings cannot be read: "+err.Error())

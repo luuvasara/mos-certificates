@@ -18,6 +18,7 @@ export const modes = {
   own: 'Your certificate, uploaded or pasted. It is not renewed by itself.',
   folder: 'Your certificate, from a folder. Looked at again every hour.',
   local: "Made by this plugin, signed by MOS's root. Renewed by itself.",
+  fetch: 'Your certificate, fetched from a certificate manager once a day.',
   other: 'Put there by something else. This plugin leaves it alone.',
 };
 
@@ -40,6 +41,18 @@ export function pasteProblem(chain, key) {
 export function folderProblem({ folder, cert_file: cert, key_file: key }) {
   if (!folder.trim().startsWith('/')) return 'Give the full path of the folder, ex. /mnt/cache/certificates.';
   for (const name of [cert, key]) if (!name.trim() || name.includes('/') || name === '..') return 'The file names are names only, ex. fullchain.pem.';
+  return '';
+}
+
+// URL is not known inside a template, so it is asked here.
+export const urlHost = (url) => new URL(url).host;
+
+// stored: what the server keeps, so that an empty key box can mean "the same key".
+export function fetchProblem(f, stored) {
+  for (const [url, key, was, what] of [[f.cert_url, f.cert_api_key, stored?.cert_url, 'certificate'], [f.key_url, f.key_api_key, stored?.key_url, 'private key']]) {
+    if (!/^https:\/\/[^/@\s]+\/\S*$/.test(url.trim())) return `Give the full address of the ${what}, starting with https://.`;
+    if (!key.trim() && !(was && new URL(was).host === new URL(url.trim()).host)) return `Give the API key of the ${what}.`;
+  }
   return '';
 }
 

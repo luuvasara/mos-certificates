@@ -135,6 +135,8 @@ func (e *Env) Check() error {
 		if d := e.Now().Sub(s.FolderChecked); d >= time.Hour || d < -time.Hour {
 			e.refreshFolder(&s)
 		}
+	case ModeFetch:
+		e.refreshFetch(&s)
 	case ModeLocal:
 		if err := e.refreshLocal(leaf); err != nil {
 			return e.failed(s, "This server's certificate could not be made again: "+err.Error(), err)
@@ -228,7 +230,7 @@ func (e *Env) expiry() error {
 // write left beside the real ones, and uploads that were never used.
 func (e *Env) sweep() {
 	for _, p := range []string{filepath.Join(e.SSL, liveKey), filepath.Join(e.SSL, liveCrt), filepath.Join(e.SSL, liveCsr),
-		e.kept("current.pem"), e.kept("previous.pem"), e.kept("mos.pem"), e.kept("state.json"), e.kept("pending.json")} {
+		e.kept("current.pem"), e.kept("previous.pem"), e.kept("mos.pem"), e.kept("state.json"), e.kept("pending.json"), e.kept(fetchFile)} {
 		_ = os.Remove(p + ".new")
 	}
 	d := filepath.Join(e.RunDir, "inbox")

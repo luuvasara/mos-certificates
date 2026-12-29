@@ -10,12 +10,16 @@
 //	preview-local                 the names this server's own certificate would hold
 //	use-local [NAME] [anyway]
 //	root-ca                       MOS's root certificate (public), to install on devices
+//	check-fetch [NAME]            fetch from a certificate manager, change nothing
+//	use-fetch [NAME] [anyway]     and go on doing so
+//	fetch-now                     ask the manager again at once
 //	restore-mos                   MOS's own certificate again
 //	check                         cron, every minute, and at start
 //	remove                        uninstall: MOS's own again, no key left behind
 //
 // NAME is the name or address the page is open by. No key is ever an argument or
-// part of an answer: uploads go through MOS's upload call into memory.
+// part of an answer: uploads, and the API keys of a certificate manager, go through
+// MOS's upload call into memory.
 package main
 
 import (
@@ -94,7 +98,7 @@ func system() *cert.Env {
 	return e
 }
 
-var usage = errors.New("usage: mos-certificates status|inbox|discard|check-upload|use-upload|check-folder|use-folder|preview-local|use-local|root-ca|restore-mos|check|remove [NAME] [anyway]")
+var usage = errors.New("usage: mos-certificates status|inbox|discard|check-upload|use-upload|check-folder|use-folder|preview-local|use-local|root-ca|check-fetch|use-fetch|fetch-now|restore-mos|check|remove [NAME] [anyway]")
 
 func run(e *cert.Env, args []string, out io.Writer) error {
 	if len(args) == 0 || len(args) > 3 {
@@ -148,6 +152,12 @@ func run(e *cert.Env, args []string, out io.Writer) error {
 		answer, err = e.UseLocal(name, confirmed)
 	case "root-ca":
 		answer, err = e.RootCA()
+	case "check-fetch":
+		answer, err = e.CheckFetch(name)
+	case "use-fetch":
+		answer, err = e.UseFetch(name, confirmed)
+	case "fetch-now":
+		answer, err = e.FetchNow()
 	case "restore-mos":
 		err, answer = e.RestoreMOS(), ok
 	case "check":

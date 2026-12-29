@@ -11,6 +11,12 @@ that root is installed, and also for every other name or address you open the pa
   issuer this server does not know, ex. your own authority, is a warning you can accept), the
   dates, the names against the address you are using, and the kind of key. An encrypted key or a `.pfx` file is named,
   with the command that converts it.
+- **From a certificate manager**: give two https addresses that answer with the certificate chain and with the private
+  key, and their API keys. Made for [Cert Warden](https://www.certwarden.com/)
+  (`/certwarden/api/v1/download/certificates/NAME` and `/privatekeys/NAME`, header `X-API-Key`); any server that answers
+  such a request with PEM text works. Fetched once a day, hourly while it fails, and installed only when it changed, with
+  the same checks. "Fetch now" does it at once. The connection is always verified, against the system's authorities
+  plus one of your own if you give it. A redirect is followed only on the same server.
 - **This server's own certificate**: one certificate with every name and address the server is reached by, signed by
   MOS's root. You install that root once on each device. Needs no internet. Made again before it ends and when the server
   gets a new address.
@@ -26,6 +32,11 @@ that root is installed, and also for every other name or address you open the pa
 - A full stick: nothing changes.
 - A renewal in your folder that is faulty, or has lost a name: not taken, and you are told once.
 - A certificate that something else put into MOS's files is left alone.
+- A certificate manager that cannot be reached, refuses the key or hands out something faulty: the present certificate
+  stays. After 72 tries in a row (three days) you are told once; the usual notification before the end comes as well.
+- A server whose clock is not set yet fetches nothing.
+- The manager's own address served with a certificate that has ended: the message says so. Restart or renew it there, or
+  upload the two files here by hand.
 
 ## Where the keys are
 
@@ -33,6 +44,10 @@ MOS keeps its certificate files on the USB stick, and so does this plugin (`/boo
 file system has no file permissions: whoever holds the stick can read the keys, MOS's own root key included, and deleted
 files can be recovered. Uploads stay in memory. Keys are never put in a command line, a log, an answer to the page or the
 plugin's settings. Do not upload or paste a key over plain HTTP.
+
+The two API keys of a certificate manager are kept there too, readable by whoever holds the stick, and with them the
+private key can be fetched. The page shows only the last four characters. They are deleted when you choose another way,
+restore MOS's certificate or uninstall; if the stick is lost, replace the keys in the manager and renew the certificate.
 
 ## Install
 

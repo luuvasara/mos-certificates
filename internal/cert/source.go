@@ -7,7 +7,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 )
 
@@ -179,37 +178,13 @@ func (e *Env) refreshFolder(s *State) {
 		problem(err.Error())
 		return
 	}
-	o := e.options("")
-	o.Hosts = nil
-	r, p := Check(in, o)
-	if !r.OK {
-		problem(strings.TrimSuffix(strings.Join(r.Errors, " "), "."))
+	changed, text := e.takeRenewal(in, ModeFolder)
+	if text != "" {
+		problem(text)
 		return
 	}
-	now, _, ok := e.readKept("current.pem")
-	if ok {
-		old, err := leafOf(now.Chain)
-		if err == nil {
-			next, err := leafOf(p.Chain)
-			if err != nil || Fingerprint(next) == Fingerprint(old) {
-				s.FolderProblem = ""
-				return
-			}
-			// Not worse than the one in use: that one may be of an authority this server does not know.
-			if was, _ := Check([][]byte{now.Chain, now.Key}, o); r.Incomplete && (!was.Incomplete || len(r.Chain) < len(was.Chain)) {
-				problem("its chain is not complete (the file with the whole chain is often called fullchain.pem)")
-				return
-			}
-			for _, n := range Describe(old, e.Now()).Names {
-				if next.VerifyHostname(n) != nil && !slices.Contains(next.DNSNames, n) {
-					problem("it is no longer valid for " + n)
-					return
-				}
-			}
-		}
-	}
-	if err := e.Install(p, ModeFolder); err != nil {
-		problem(err.Error())
+	if !changed {
+		s.FolderProblem = ""
 		return
 	}
 	latest := e.state()

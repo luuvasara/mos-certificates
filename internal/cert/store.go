@@ -250,7 +250,13 @@ func (e *Env) Install(p Pair, mode string) error {
 		return back(err)
 	}
 	s.Mode, s.Noticed = mode, nil
-	return e.saveState(s)
+	// A key that can fetch a private key is not kept for something no longer used.
+	var drop error
+	if mode != ModeFetch {
+		drop = removeIfThere(e.kept(fetchFile))
+		s.FetchTried, s.FetchOK, s.FetchFails, s.FetchProblem = time.Time{}, time.Time{}, 0, ""
+	}
+	return errors.Join(drop, e.saveState(s))
 }
 
 func removeIfThere(path string) error {
@@ -287,7 +293,8 @@ func (e *Env) RestoreMOS() error {
 	}
 	s := e.state()
 	s.Ours, s.Noticed, s.FolderProblem = nil, nil, ""
-	return errors.Join(removeIfThere(e.kept("current.pem")), removeIfThere(e.kept("previous.pem")), e.saveState(s))
+	s.FetchTried, s.FetchOK, s.FetchFails, s.FetchProblem = time.Time{}, time.Time{}, 0, ""
+	return errors.Join(removeIfThere(e.kept("current.pem")), removeIfThere(e.kept("previous.pem")), removeIfThere(e.kept(fetchFile)), e.saveState(s))
 }
 
 // regenerate has MOS make new files in place of the removed ones.

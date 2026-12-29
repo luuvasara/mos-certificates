@@ -43,10 +43,13 @@ const (
 	ModeOwn    = "own"    // uploaded or pasted
 	ModeFolder = "folder" // taken from a folder, looked at again
 	ModeLocal  = "local"  // made here, signed by MOS's root
+	ModeFetch  = "fetch"  // fetched from a certificate manager
 	ModeOther  = "other"  // put there by someone else: left alone
 )
 
-func ours(mode string) bool { return mode == ModeOwn || mode == ModeFolder || mode == ModeLocal }
+func ours(mode string) bool {
+	return mode == ModeOwn || mode == ModeFolder || mode == ModeLocal || mode == ModeFetch
+}
 
 // State is what has to be remembered over a restart. Written only when it changes:
 // it is on a USB stick.
@@ -56,6 +59,10 @@ type State struct {
 	Noticed       []string  `json:"noticed,omitempty"`
 	FolderChecked time.Time `json:"folder_checked,omitzero"`
 	FolderProblem string    `json:"folder_problem,omitempty"`
+	FetchTried    time.Time `json:"fetch_tried,omitzero"`
+	FetchOK       time.Time `json:"fetch_ok,omitzero"`
+	FetchFails    int       `json:"fetch_fails,omitempty"` // tries in a row
+	FetchProblem  string    `json:"fetch_problem,omitempty"`
 }
 
 // step marks a place where a test build can stop the program, as a cut power or

@@ -44,14 +44,22 @@ internal/cert/check_run.go~~d >= time.Hour || d < -time.Hour~~d >= 0 || d < -tim
 internal/cert/check_run.go~~!slices.Contains(s.Noticed, key)~~true
 internal/cert/check_run.go~~!slices.Contains(s.Noticed, key) && e.Notify~~true && e.Notify
 internal/cert/check.go~~r.NeedsConfirm, r.Incomplete = true, true~~r.NeedsConfirm, r.Incomplete = false, true
-internal/cert/source.go~~r.Incomplete && (!was.Incomplete~~false && (!was.Incomplete
+internal/cert/fetch.go~~r.Incomplete && (!was.Incomplete~~false && (!was.Incomplete
 internal/cert/check_run.go~~return e.hold(list[max(0, len(list)-20):]) == nil~~return list != nil
 internal/cert/check_run.go~~e.Notify("Certificates", msg, "alert") == nil~~(e.Notify("Certificates", msg, "alert") == nil || true)
-internal/cert/source.go~~problem("it is no longer valid for " + n)\n\t\t\t\t\treturn~~
+internal/cert/fetch.go~~return false, "it is no longer valid for " + n~~_ = 0
 internal/cert/source.go~~if !r.OK || r.NeedsConfirm && !confirmed {\n\t\treturn r, nil\n\t}\n\tif err := e.Install(p, ModeOwn)~~if !r.OK {\n\t\treturn r, nil\n\t}\n\tif err := e.Install(p, ModeOwn)
 internal/cert/source.go~~return r, e.Discard()~~return r, nil
 internal/cert/local.go~~slices.ContainsFunc(internal, func(p string) bool { return strings.HasPrefix(a.Interface, p) })~~false
 internal/cert/local.go~~case len(missing) > 0:~~case false && len(missing) > 0:
+internal/cert/fetch.go~~o.Host != u.Host ||~~u.Host == "" || o.Scheme == "" ||
+internal/cert/fetch.go~~|| r.URL.Host != via[0].URL.Host~~
+internal/cert/fetch.go~~u.Scheme != "https" || ~~
+internal/cert/fetch.go~~if len(b) > fetchLimit {~~if false {
+internal/cert/fetch.go~~e.Now().Year() >= earliestNow && ~~
+internal/cert/fetch.go~~s.FetchFails >= fetchFails {~~s.FetchFails >= 1 {
+internal/cert/fetch.go~~if s.FetchFails > 0 {~~if false {
+internal/cert/store.go~~drop = removeIfThere(e.kept(fetchFile))~~
 LIST
 rm -rf /tmp/mutant /tmp/mutant.log
 echo "mutants caught: $caught, not caught: $missed"
