@@ -150,7 +150,7 @@
         <v-btn v-if="!sure" variant="tonal" :disabled="!!busy || !status || status.mode === ''" @click="sure = true">Restore MOS's certificate</v-btn>
         <template v-else>
           <div class="mb-2">Browsers will warn again unless they trust MOS's root. Your files are not touched; to use them again, add them again.</div>
-          <v-btn color="warning" variant="outlined" class="mr-2" :loading="busy === 'restore'" @click="restore">
+          <v-btn color="warning" variant="outlined" class="mr-2" :loading="busy === 'restore'" :disabled="!!busy" @click="restore">
             <v-icon start icon="mdi-alert-circle" /><span class="text-high-emphasis">Yes, restore it</span>
           </v-btn>
           <v-btn variant="text" @click="sure = false">Cancel</v-btn>

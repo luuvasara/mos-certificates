@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { day, ends, fetchProblem, filesProblem, folderProblem, hostOf, pasteProblem, verdict, warnProblem } from '../src/view.js';
+import { day, ends, fetchProblem, filesProblem, folderProblem, hostOf, pasteProblem, urlHost, verdict, warnProblem } from '../src/view.js';
 
 const inDays = (n) => ({ days_left: Math.floor(n), not_after: new Date(Date.now() + n * 86400000).toISOString() });
 
@@ -55,4 +56,18 @@ test('fetching: https, and a key unless one is stored for that server', () => {
   assert.match(fetchProblem({ ...f, key_api_key: '' }), /API key of the private key/);
   assert.equal(fetchProblem({ ...f, key_api_key: '' }, { key_url: 'https://cw.example.org/k/old' }), '');
   assert.ok(fetchProblem({ ...f, key_api_key: '' }, { key_url: 'https://other.example.org/k' }));
+});
+
+test('an address no browser can read is answered, not thrown', () => {
+  const ok = 'https://m.example.org/a';
+  for (const bad of ['https://m.example.org:99999999/a', 'https://[oops/a']) {
+    assert.match(fetchProblem({ cert_url: bad, cert_api_key: '', key_url: ok, key_api_key: 'k' }, { cert_url: ok }), /API key|full address/);
+    assert.equal(urlHost(bad), undefined);
+  }
+});
+
+test('the restore confirmation cannot be pressed while something else runs', () => {
+  const page = readFileSync(new URL('../src/Plugin.vue', import.meta.url), 'utf8');
+  const button = page.split('<v-btn').find((b) => b.includes('@click="restore"'));
+  assert.match(button, /:disabled="!!busy"/);
 });

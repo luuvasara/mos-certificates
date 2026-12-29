@@ -45,13 +45,16 @@ export function folderProblem({ folder, cert_file: cert, key_file: key }) {
 }
 
 // URL is not known inside a template, so it is asked here.
-export const urlHost = (url) => new URL(url).host;
+// Undefined for an address it cannot read, ex. a port above 65535.
+export const urlHost = (url) => { try { return new URL(url).host; } catch { return undefined; } };
 
 // stored: what the server keeps, so that an empty key box can mean "the same key".
 export function fetchProblem(f, stored) {
   for (const [url, key, was, what] of [[f.cert_url, f.cert_api_key, stored?.cert_url, 'certificate'], [f.key_url, f.key_api_key, stored?.key_url, 'private key']]) {
     if (!/^https:\/\/[^/@\s]+\/\S*$/.test(url.trim())) return `Give the full address of the ${what}, starting with https://.`;
-    if (!key.trim() && !(was && new URL(was).host === new URL(url.trim()).host)) return `Give the API key of the ${what}.`;
+    const to = urlHost(url.trim());
+    if (to === undefined) return `Give the full address of the ${what}, starting with https://.`;
+    if (!key.trim() && !(was && urlHost(was) === to)) return `Give the API key of the ${what}.`;
   }
   return '';
 }

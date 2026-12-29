@@ -49,6 +49,21 @@ The two API keys of a certificate manager are kept there too, readable by whoeve
 private key can be fetched. The page shows only the last four characters. They are deleted when you choose another way,
 restore MOS's certificate or uninstall; if the stick is lost, replace the keys in the manager and renew the certificate.
 
+## What has been tested
+
+`./test.sh` runs the program against a real nginx with MOS's init script, and the page's own logic. A guest running MOS
+0.6.4 has had install, update, restart and removal, an upload, a paste in the page, the checks, "Recreate
+certificates", a stand-in certificate manager written from Cert Warden's source, and this server's own certificate.
+
+Not tested:
+
+- a real Cert Warden, and a public authority's renewal on a server in use;
+- the arm64 package on a machine (it is built and vetted);
+- the steps for installing the root certificate on Windows, macOS, iOS, Android, Linux and Firefox;
+- in a browser against a real server: upload, folder and manager tabs, "Make and use" and "Restore" (the page was
+  looked at with made-up data);
+- no test looks for a key on a command line.
+
 ## Install
 
 From the MOS hub repository `https://github.com/luuvasara/mos-templates`. Nothing changes until you choose a certificate.

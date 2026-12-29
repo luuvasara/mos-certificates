@@ -1,6 +1,6 @@
 {
   "name": "Certificates",
-  "description": "A certificate of your own for the MOS web page: upload, paste or a folder, or one signed by MOS's root with every name this server is reached by. Checked before use, rolled back on failure.",
+  "description": "Use your own HTTPS certificate for the MOS web page (upload, paste, a folder that renews it, or fetched from a certificate manager such as Cert Warden), or let the server sign one with every name and address it is reached by. Checked before use; MOS's own comes back with one button.",
   "category": ["Utilities"],
   "repository": "https://github.com/luuvasara/mos-certificates",
   "driver": false,

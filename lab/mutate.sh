@@ -4,6 +4,12 @@
 set -u
 src=$(pwd)
 caught=0 missed=0
+# A tree that fails by itself would "catch" every mutant.
+if ! go test -p 2 -count=1 ./... >/tmp/mutant.log 2>&1; then
+	tail -n 30 /tmp/mutant.log
+	echo "the tests fail without any mutant: nothing was measured" >&2
+	exit 1
+fi
 while IFS= read -r line; do
 	file=${line%%~~*} rest=${line#*~~}
 	from=${rest%%~~*} to=${rest#*~~}
@@ -59,11 +65,19 @@ internal/cert/fetch.go~~if len(b) > fetchLimit {~~if false {
 internal/cert/fetch.go~~e.Now().Year() >= earliestNow && ~~
 internal/cert/fetch.go~~s.FetchFails >= fetchFails {~~s.FetchFails >= 1 {
 internal/cert/fetch.go~~if s.FetchFails > 0 {~~if false {
-internal/cert/store.go~~drop = removeIfThere(e.kept(fetchFile))~~
+internal/cert/store.go~~if mode != ModeFetch {\n\t\treturn removeIfThere~~if false {\n\t\treturn removeIfThere
 internal/cert/check_run.go~~if e.Busy != nil && e.Busy() {~~if false {
 internal/cert/check_run.go~~byMOS := e.signedByMOS(leaf) &&~~byMOS := e.isMOS(leaf) &&
 internal/cert/check_run.go~~if s.Unproven != "" || err == nil~~if err == nil
 internal/cert/store.go~~if action == "reload" && e.HupStray != nil {~~if false {
+internal/cert/check_run.go~~// Read back below, so what was done above has to be on the stick first.\n\t\tif err := e.saveState(s); err != nil {~~var err error\n\t\tif err != nil {
+internal/cert/check.go~~if o.Now.Before(c.NotBefore) {~~if false {
+internal/cert/check.go~~fault := verify(own); fault != nil && len(r.Errors) == 0~~fault := verify(own); fault != nil && false
+internal/cert/check.go~~x509.ExtKeyUsageServerAuth}})~~x509.ExtKeyUsageAny}})
+internal/cert/store.go~~err = errors.Join(err, e.apply(old))~~_, rerr := e.Run("/etc/init.d/nginx", "reload")\n\t\t\t\terr = errors.Join(err, rerr)
+internal/cert/store.go~~if err := e.saveState(s); err != nil {\n\t\treturn back(err)~~if err := e.saveState(s); err != nil {\n\t\treturn err
+internal/cert/local.go~~< 30*24*time.Hour && root~~< 0 && root
+internal/cert/local.go~~case leaf.CheckSignatureFrom(root) != nil:~~case false:
 LIST
 rm -rf /tmp/mutant /tmp/mutant.log
 echo "mutants caught: $caught, not caught: $missed"

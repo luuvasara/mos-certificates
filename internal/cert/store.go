@@ -253,8 +253,14 @@ func (e *Env) Install(p Pair, mode string) error {
 			err = errors.Join(err, removeIfThere(e.kept("current.pem")))
 		}
 		if _, on := e.HTTPS(); on && e.Running() {
-			_, rerr := e.Run("/etc/init.d/nginx", "reload")
-			err = errors.Join(err, rerr)
+			// The same way as forward: it reaches an nginx without pid file and
+			// looks at what is served. Old files that do not load are only reloaded.
+			if _, bad := load(oldPair); bad == nil {
+				err = errors.Join(err, e.apply(old))
+			} else {
+				_, rerr := e.Run("/etc/init.d/nginx", "reload")
+				err = errors.Join(err, rerr)
+			}
 		}
 		if err != nil {
 			return fmt.Errorf("%w. Putting the old certificate back also had a problem: %v", cause, err)
@@ -270,13 +276,18 @@ func (e *Env) Install(p Pair, mode string) error {
 		return back(err)
 	}
 	s.Mode, s.Noticed, s.Unproven = mode, nil, ""
-	// A key that can fetch a private key is not kept for something no longer used.
-	var drop error
 	if mode != ModeFetch {
-		drop = removeIfThere(e.kept(fetchFile))
 		s.FetchTried, s.FetchOK, s.FetchFails, s.FetchProblem = time.Time{}, time.Time{}, 0, ""
 	}
-	return errors.Join(drop, e.saveState(s))
+	// Until this write the state on the stick names the old choice.
+	if err := e.saveState(s); err != nil {
+		return back(err)
+	}
+	// A key that can fetch a private key is not kept for something no longer used.
+	if mode != ModeFetch {
+		return removeIfThere(e.kept(fetchFile))
+	}
+	return nil
 }
 
 func removeIfThere(path string) error {

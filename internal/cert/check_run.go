@@ -161,6 +161,10 @@ func (e *Env) Check() error {
 	case ModeFetch:
 		e.refreshFetch(&s)
 	case ModeLocal:
+		// Read back below, so what was done above has to be on the stick first.
+		if err := e.saveState(s); err != nil {
+			return err
+		}
 		if err := e.refreshLocal(leaf); err != nil {
 			return e.failed(s, "This server's certificate could not be made again: "+err.Error(), err)
 		}

@@ -269,6 +269,9 @@ func Check(files [][]byte, o CheckOptions) (Report, Pair) {
 		r.note("%d certificate(s) that are not part of the chain are left out.", n)
 	}
 	for _, c := range chain[1:] {
+		if o.Now.Before(c.NotBefore) {
+			r.fail("The certificate %q in the chain only begins on %s. If that looks wrong, check this server's clock.", certName(c), c.NotBefore.Format("2 January 2006"))
+		}
 		if o.Now.After(c.NotAfter) {
 			r.fail("The certificate %q in the chain ended on %s. Get the current chain from the issuer.", certName(c), c.NotAfter.Format("2 January 2006"))
 		}
@@ -282,13 +285,30 @@ func Check(files [][]byte, o CheckOptions) (Report, Pair) {
 	for _, c := range chain[1:] {
 		inter.AddCert(c)
 	}
-	// Trust is asked at a time inside the leaf's life: the dates are checked above.
+	// Asked at a time inside the leaf's life: the dates are checked above.
+	when := o.Now
+	if when.Before(leaf.NotBefore) || when.After(leaf.NotAfter) {
+		when = leaf.NotAfter.Add(-time.Minute)
+	}
+	verify := func(roots *x509.CertPool) error {
+		_, err := leaf.Verify(x509.VerifyOptions{Roots: roots, Intermediates: inter, CurrentTime: when,
+			KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}})
+		return err
+	}
 	roots := o.Roots
 	if roots == nil {
 		roots = x509.NewCertPool()
 	}
-	_, err := leaf.Verify(x509.VerifyOptions{Roots: roots, Intermediates: inter, CurrentTime: leaf.NotAfter.Add(-time.Minute),
-		KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageAny}})
+	err := verify(roots)
+	if err != nil {
+		// Unknown here is one thing, wrong in itself another: ask again with the
+		// chain's own top as the root. A fault in the chain stays then.
+		own := x509.NewCertPool()
+		own.AddCert(top)
+		if fault := verify(own); fault != nil && len(r.Errors) == 0 {
+			r.fail("Browsers would refuse this chain: %s.", strings.TrimPrefix(fault.Error(), "x509: "))
+		}
+	}
 	switch {
 	case err == nil:
 	case selfSigned(top) && len(chain) == 1:
