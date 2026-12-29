@@ -50,7 +50,7 @@ mv "$tmp/mos.conf" "$tmp/mos/etc/nginx/mos.conf"
 tar -rf "$tmp/bin.tar" -C "$tmp" mos
 light() { BUILD_WRAP=${LIGHT_WRAP:-${BUILD_WRAP:-}} on "$1"; }
 on "docker run --rm -i $limits --network none --tmpfs /boot:size=1m $nginx bash -c 'mkdir /w; cd /w; tar x; exec bash lab/nginx.sh out/plain out/cut mos'" <"$tmp/bin.tar"
-light "timeout 600 docker run --rm -i $limits --network none --tmpfs /boot:size=1m $nginx bash -c 'mkdir /w; cd /w; tar x; exec bash lab/recreate.sh out/cut mos'" <"$tmp/bin.tar"
+light "timeout -k 10 600 docker run --init --rm -i $limits --network none --tmpfs /boot:size=1m $nginx bash -c 'mkdir /w; cd /w; tar x; exec bash lab/recreate.sh out/cut mos'" <"$tmp/bin.tar"
 
 # The page's own logic.
 tar -cf "$tmp/page.tar" page/package.json page/src page/test
