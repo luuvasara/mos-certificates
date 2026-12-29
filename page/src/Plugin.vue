@@ -333,5 +333,6 @@ onMounted(async () => {
   if (f) Object.assign(fetch, { cert_url: f.cert_url, key_url: f.key_url, ca: f.ca || '' });
   extra.value = s.extra_names;
   warnDays.value = s.warn_days;
+  if (['folder', 'fetch'].includes(status.value.mode)) tab.value = status.value.mode; // open where the choice was made
 });
 </script>
