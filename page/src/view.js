@@ -13,6 +13,13 @@ export function ends(info, warnDays = 21) {
   return { text, color: left <= 7 ? 'error' : left <= warnDays ? 'warning' : undefined };
 }
 
+// What the warning icon at the end date means, ex. "Ends soon: 4 days left, ...".
+export function endsMeans(info, warnDays = 21) {
+  if (Date.parse(info.not_after) <= Date.now()) return 'Ended: browsers refuse or warn about this certificate. Put a new one in use below.';
+  if (info.days_left <= 7) return 'Ends very soon: 7 days or less are left. Renew it now.';
+  return `Ends soon: ${warnDays} days or less are left, the warning time set below. Renew it in good time.`;
+}
+
 export const modes = {
   '': "MOS's own certificate",
   own: 'Your certificate, uploaded or pasted. It is not renewed by itself.',

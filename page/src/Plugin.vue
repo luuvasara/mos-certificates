@@ -20,10 +20,10 @@
           <div><strong>{{ modes[status.mode] }}</strong></div>
           <div>Names: {{ status.served.names.join(', ') || 'none' }}</div>
           <div>Issued by {{ status.served.issuer }}, {{ status.served.key_type }}</div>
-          <div>Ends <v-chip size="small" variant="tonal" :color="ends(status.served, status.settings.warn_days).color">
-            <v-icon v-if="ends(status.served, status.settings.warn_days).color" start icon="mdi-alert-circle" />
-            <span class="text-high-emphasis">{{ ends(status.served, status.settings.warn_days).text }}</span>
-          </v-chip></div>
+          <div>Ends <State v-if="ends(status.served, status.settings.warn_days).color" icon="mdi-alert-circle"
+            :color="ends(status.served, status.settings.warn_days).color" :word="ends(status.served, status.settings.warn_days).text"
+            :tip="endsMeans(status.served, status.settings.warn_days)" />
+            <v-chip v-else size="small" variant="tonal"><span class="text-high-emphasis">{{ ends(status.served, status.settings.warn_days).text }}</span></v-chip></div>
           <div v-if="status.missing.length">Not in it: {{ status.missing.join(', ') }}</div>
           <div v-if="status.mode === 'fetch' && status.fetch" class="my-2">
             <v-alert v-if="status.fetch.problem" type="warning" variant="tonal" density="compact" class="mb-2"><span class="text-high-emphasis">The last fetch failed: {{ status.fetch.problem }}. The present certificate stays in use; it is tried again every hour.</span></v-alert>
@@ -170,8 +170,9 @@ import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { certs, saveSettings, stage } from './api.js';
 import Field from './Field.vue';
 import Help from './Help.vue';
+import State from './State.vue';
 import Report from './Report.vue';
-import { day, ends, fetchProblem, urlHost, filesProblem, folderProblem, hostOf, modes, pasteProblem, rootFile, verdict, warnProblem } from './view.js';
+import { day, ends, endsMeans, fetchProblem, urlHost, filesProblem, folderProblem, hostOf, modes, pasteProblem, rootFile, verdict, warnProblem } from './view.js';
 
 const host = hostOf(window.location.hostname);
 const secure = window.location.protocol === 'https:';
