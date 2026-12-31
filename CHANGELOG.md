@@ -1,8 +1,9 @@
 # Changelog
 
-## next
+## 2026.1231.2
 
 - The examples of a certificate folder are inside appdata: a folder at the top of a pool shows up as a share where the pools are joined into one.
+- The Plugins page shows the plugin's picture, the one the hub shows, instead of a one-colour symbol.
 
 ## 2026.1231.1
 
