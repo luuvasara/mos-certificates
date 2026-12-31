@@ -1,5 +1,9 @@
 # Changelog
 
+## next
+
+- The examples of a certificate folder are inside appdata: a folder at the top of a pool shows up as a share where the pools are joined into one.
+
 ## 2026.1231.1
 
 - The warning icon at the end date says what it means on hover, focus and touch.
