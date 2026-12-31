@@ -46,7 +46,7 @@ export function pasteProblem(chain, key) {
 }
 
 export function folderProblem({ folder, cert_file: cert, key_file: key }) {
-  if (!folder.trim().startsWith('/')) return 'Give the full path of the folder, ex. /mnt/cache/certificates.';
+  if (!folder.trim().startsWith('/')) return 'Give the full path of the folder, ex. /mnt/POOL/appdata/certificates.';
   for (const name of [cert, key]) if (!name.trim() || name.includes('/') || name === '..') return 'The file names are names only, ex. fullchain.pem.';
   return '';
 }

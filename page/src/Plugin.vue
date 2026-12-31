@@ -94,7 +94,7 @@
           <v-btn class="mt-3" variant="tonal" :loading="busy === 'check'" :disabled="!!busy" @click="check">Fetch and check</v-btn>
         </div>
         <div v-else>
-          <Field label="Folder" note="A folder on this server where something else puts renewed certificates, ex. /mnt/cache/certificates. Looking there every hour wakes a sleeping disk: a pool on SSD is better.">
+          <Field label="Folder" note="A folder on this server where something else puts renewed certificates, ex. /mnt/POOL/appdata/certificates. Looking there every hour wakes a sleeping disk: a pool on SSD is better.">
             <v-text-field :disabled="!!busy" v-model="folder.folder" density="compact" hide-details aria-label="Folder" @update:model-value="report = null" />
           </Field>
           <Field label="Certificate file" note="The file with the certificate and its chain, ex. fullchain.pem (certbot and lego write chains like this).">

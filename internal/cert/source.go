@@ -128,7 +128,7 @@ func (e *Env) chosenFolder() (folderSource, error) {
 
 func folderFiles(s folderSource) ([][]byte, error) {
 	if !filepath.IsAbs(s.Folder) {
-		return nil, errors.New("no folder is set: give the full path, ex. /mnt/cache/certificates")
+		return nil, errors.New("no folder is set: give the full path, ex. /mnt/POOL/appdata/certificates")
 	}
 	var out [][]byte
 	for i, n := range []string{s.CertFile, s.KeyFile} {
