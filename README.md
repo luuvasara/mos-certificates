@@ -6,6 +6,20 @@ A certificate of your own in front of the web page of a [MOS](https://github.com
 the browser stops warning. MOS signs its own certificate with a root it makes itself, for one name; a browser warns until
 that root is installed, and also for every other name or address you open the page by.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-1-dark.png">
+  <img src="images/screenshot-1.png" alt="Certificates page: the certificate the web page is served with now, the names it covers and the days left">
+</picture>
+
+*You see which certificate is served, for which names, and when it ends.*
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-2-dark.png">
+  <img src="images/screenshot-2.png" alt="Ways to get a certificate: upload your own, take it from a folder, fetch it from a certificate manager, or make one with the MOS authority">
+</picture>
+
+*Bring your own certificate, or let it be fetched and renewed for you.*
+
 ## What it does
 
 - **Use my own certificate**: upload it, paste it, or name a folder where something else puts renewed ones (looked at
