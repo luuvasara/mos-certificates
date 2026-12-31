@@ -1,3 +1,5 @@
+<img src="images/certificates.png" alt="Certificates icon" width="96" align="right">
+
 # Certificates for MOS
 
 A certificate of your own in front of the web page of a [MOS](https://github.com/mos-nas/mos-releases) NAS server, so that
