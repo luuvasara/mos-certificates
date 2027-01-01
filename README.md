@@ -15,7 +15,7 @@ that root is installed, and also for every other name or address you open the pa
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-2-dark.png">
-  <img src="images/screenshot-2.png" alt="Ways to get a certificate: upload your own, take it from a folder, fetch it from a certificate manager, or make one with the MOS authority">
+  <img src="images/screenshot-2.png" alt="Use my own certificate: upload, paste, take from a folder or fetch from a certificate manager, the last one open with its fields">
 </picture>
 
 *Bring your own certificate, or let it be fetched and renewed for you.*
