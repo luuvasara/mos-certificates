@@ -118,8 +118,6 @@ func busy() bool {
 
 func command(name string, args ...string) (string, error) {
 	c := exec.Command(name, args...)
-	// MOS's nginx script needs a PATH that cron does not give.
-	c.Env = append(os.Environ(), "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin")
 	// A file, not a pipe: a started daemon keeps a pipe open for good.
 	f, err := os.CreateTemp("", "mos-certificates-*.log")
 	if err != nil {
@@ -225,6 +223,12 @@ func run(e *cert.Env, args []string, out io.Writer) error {
 }
 
 func main() {
+	// Cron gives /usr/bin:/bin only, and nginx is in /usr/sbin. The program is looked up
+	// with this process's own PATH, so one in the command's environment is not enough.
+	if err := os.Setenv("PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
 	if err := run(system(), os.Args[1:], os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)

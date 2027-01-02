@@ -10,6 +10,8 @@ bin=$(realpath "$1") cut=$(realpath "$2") mos=$(realpath "$3")
 pass=0 fail=0
 ok() { if "${@:2}" >/tmp/last 2>&1; then pass=$((pass + 1)); echo "PASS $1"; else fail=$((fail + 1)); echo "FAIL $1"; sed 's/^/     /' /tmp/last; fi; }
 not() { ! "$@"; }
+# The check as cron starts it: with cron's short PATH, which has no /usr/sbin.
+minute() { env -i HOME=/root LOGNAME=root SHELL=/bin/sh PATH=/usr/bin:/bin ${MOSCERT_NOT_BUSY:+"MOSCERT_NOT_BUSY=$MOSCERT_NOT_BUSY"} "$bin" check; }
 
 ssl=/boot/config/system/ssl
 ln -sf bash /bin/sh # as MOS does
@@ -83,7 +85,7 @@ ok "it survives a restart" shows "$(file_fp b.pem)"
 /etc/init.d/nginx recreatecerts >/dev/null 2>&1
 ok "control: Recreate certificates replaces it" not shows "$(file_fp b.pem)"
 newmos=$(file_fp)
-"$bin" check
+minute
 ok "the next check puts it back" shows "$(file_fp b.pem)"
 
 # A stick pulled during the write: the program stops between the renames.
@@ -94,7 +96,7 @@ for at in kept before-nginx.csr before-nginx.key before-nginx.crt written; do
 	/etc/init.d/nginx stop >/dev/null 2>&1
 	rm -rf /run/mos-certificates
 	/etc/init.d/nginx start >/dev/null 2>&1
-	"$bin" check
+	minute
 	ok "cut at $at: after the start a matching pair is served" bash -c "[ -n \"\$(openssl s_client -connect 127.0.0.1:443 </dev/null 2>/dev/null | openssl x509 -noout -subject | grep nas.example.org)\" ]"
 	ok "cut at $at: and MOS's three files are there" test -s $ssl/nginx.crt -a -s $ssl/nginx.key -a -s $ssl/nginx.csr
 	upload "$bin" b-chain.pem b.key
@@ -133,7 +135,7 @@ ok "and no kept key" test ! -e $ssl/plugin-certificates
 /etc/init.d/nginx stop >/dev/null 2>&1
 /etc/init.d/nginx start >/dev/null 2>&1
 ok "control: with an empty certificate nginx does not start" not shows "$newmos"
-"$bin" check
+minute
 ok "the check leaves files it did not write as they are" test ! -s $ssl/nginx.crt
 rm -f $ssl/nginx.crt
 /etc/init.d/nginx start >/dev/null 2>&1

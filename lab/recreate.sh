@@ -10,6 +10,8 @@ bin=$(realpath "$1") mos=$(realpath "$2")
 pass=0 fail=0
 ok() { if "${@:2}" >/tmp/last 2>&1; then pass=$((pass + 1)); echo "PASS $1"; else fail=$((fail + 1)); echo "FAIL $1"; sed 's/^/     /' /tmp/last; fi; }
 not() { ! "$@"; }
+# The check as cron starts it: with cron's short PATH, which has no /usr/sbin.
+minute() { env -i HOME=/root LOGNAME=root SHELL=/bin/sh PATH=/usr/bin:/bin ${MOSCERT_NOT_BUSY:+"MOSCERT_NOT_BUSY=$MOSCERT_NOT_BUSY"} "$bin" check; }
 
 ssl=/boot/config/system/ssl init=/etc/init.d/nginx
 ln -sf bash /bin/sh # as MOS does
@@ -24,7 +26,7 @@ echo '<title>MOS</title>' >/var/www/index.html
 
 # at NAME: run the check here, once, if the test asks for it.
 # shellcheck disable=SC2016
-sed -e '/^start_nginx() {/i at() { if [ -f /tmp/at-$1 ]; then rm /tmp/at-$1; '"$bin"' check >>/tmp/check.log 2>\&1; echo "$1" >>/tmp/reached; fi; }' \
+sed -e '/^start_nginx() {/i at() { if [ -f /tmp/at-$1 ]; then rm /tmp/at-$1; env PATH=/usr/bin:/bin '"$bin"' check >>/tmp/check.log 2>\&1; echo "$1" >>/tmp/reached; fi; }' \
 	-e '/^  rm -f \/boot\/config\/system\/ssl\/nginx.key/a\  at removed' \
 	-e '/openssl genrsa -out/a\  at key' \
 	-e '/-out \/boot\/config\/system\/ssl\/nginx.csr/a\  at csr' \
@@ -42,7 +44,7 @@ points="stopped removed key csr crt copied started between restart-stopped"
 served() { openssl s_client -connect 127.0.0.1:443 </dev/null 2>/dev/null | openssl x509 -noout -fingerprint -sha256 | cut -d= -f2; }
 file_fp() { openssl x509 -in "${1:-$ssl/nginx.crt}" -noout -fingerprint -sha256 | cut -d= -f2; }
 ours() { [ "$(served)" = "$(file_fp /tmp/a.pem)" ] && [ "$(file_fp)" = "$(file_fp /tmp/a.pem)" ]; }
-minutes() { for _ in 1 2 3; do "$bin" check >>/tmp/check.log 2>&1; sleep 0.3; ours && [ "$("$bin" status | jq -r .mode)" = own ] && return; done; return 1; }
+minutes() { for _ in 1 2 3; do minute >>/tmp/check.log 2>&1; sleep 0.3; ours && [ "$("$bin" status | jq -r .mode)" = own ] && return; done; return 1; }
 # Every nginx there is, also one that no pid file knows. pidof is in sysvinit-utils;
 # the image has no pkill.
 kill_nginx() {
@@ -76,7 +78,7 @@ chosen() {
 report() { minutes || { state; return 1; }; }
 state() { echo "served $(served | cut -c1-23) files $(file_fp | cut -c1-23) pid $(cat /run/nginx.pid 2>/dev/null)"; "$bin" status | jq -c '{mode,problems}'; for p in $(pidof nginx); do tr '\0' ' ' </proc/$p/cmdline; echo " pid $p"; done | grep master; df -k /boot | tail -n 1; tail -n 5 /var/log/nginx/error.log; tail -n 4 /tmp/check.log | cut -c1-260; }
 recreate() { $init recreatecerts; $1; $init restart; }
-between() { if [ -f /tmp/at-between ]; then rm /tmp/at-between; "$bin" check >>/tmp/check.log 2>&1; echo between >>/tmp/reached; fi; }
+between() { if [ -f /tmp/at-between ]; then rm /tmp/at-between; minute >>/tmp/check.log 2>&1; echo between >>/tmp/reached; fi; }
 
 $init start >/dev/null 2>&1
 cd /tmp || exit 1
@@ -117,7 +119,7 @@ for early in "" 1; do
 	ok "alongside${early:+, never looking for the script}: from our certificate" chosen
 	for i in $(seq 1 5); do
 		(recreate true >/dev/null 2>&1) &
-		while kill -0 $! 2>/dev/null; do "$bin" check >>/tmp/check.log 2>&1; sleep "0.$((RANDOM % 4))"; done
+		while kill -0 $! 2>/dev/null; do minute >>/tmp/check.log 2>&1; sleep "0.$((RANDOM % 4))"; done
 		minutes || { bad=$((bad + 1)); echo "round $i"; state; chosen >/dev/null; }
 	done
 	ok "5 rounds with the check running alongside${early:+, never looking for the script}: none left wrong" test $bad = 0

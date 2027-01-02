@@ -195,7 +195,10 @@ func (e *Env) apply(f files) error {
 		return nil // HTTPS is switched off in MOS: stored for when it is on
 	}
 	if out, err := e.Run("nginx", "-t"); err != nil {
-		return fmt.Errorf("nginx does not accept it: %s", lastLine(out))
+		if lastLine(out) != "" {
+			err = errors.New(lastLine(out))
+		}
+		return fmt.Errorf("nginx does not accept it: %w", err)
 	}
 	action := "reload"
 	if !e.Running() {

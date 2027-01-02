@@ -2,6 +2,7 @@
 
 ## 2027.102.1
 
+- The check that runs every minute puts your certificate into use again. Started by cron it did not find nginx, so a certificate was not put back after "Recreate certificates", and a renewed or fetched one was not taken into use; only the buttons on the page worked.
 - Only a certificate the plugin wrote is replaced or removed without you asking. Files that do not load and are not its own (ex. a copy by hand half done, a brainpool key) are left as they are, and you are told once.
 - Uninstalling leaves a certificate that something else put into MOS's files.
 - With the kept copy lost, a certificate the plugin did not put in is no longer renewed over.
