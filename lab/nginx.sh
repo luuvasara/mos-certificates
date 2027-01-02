@@ -136,7 +136,7 @@ ok "and no kept key" test ! -e $ssl/plugin-certificates
 /etc/init.d/nginx start >/dev/null 2>&1
 ok "control: with an empty certificate nginx does not start" not shows "$newmos"
 minute
-ok "the check leaves files it did not write as they are" test ! -s $ssl/nginx.crt
+ok "the check leaves files it did not write as they are" test -e $ssl/nginx.crt -a ! -s $ssl/nginx.crt
 rm -f $ssl/nginx.crt
 /etc/init.d/nginx start >/dev/null 2>&1
 ok "with the file gone MOS's init script makes new ones and nginx runs" shows "$(file_fp)"
