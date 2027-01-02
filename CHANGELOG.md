@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2027.102.2
 
 - When the web server does not take a certificate up, or this server's own certificate cannot be made again, the other steps still run: the folder and the certificate manager are still looked at, and you are still warned before the certificate ends.
 
