@@ -3,8 +3,11 @@
 # Certificates for MOS
 
 A certificate of your own in front of the web page of a [MOS](https://github.com/mos-nas/mos-releases) NAS server, so that
-the browser stops warning. MOS signs its own certificate with a root it makes itself, for one name; a browser warns until
-that root is installed, and also for every other name or address you open the page by.
+the browser stops warning.
+
+## Why this plugin
+
+MOS signs its own certificate with a root it makes itself, for one name. A browser warns until that root is installed on the device, and also for every other name or address you open the page by. A warning you have learned to click away also hides a real one.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-1-dark.png">
