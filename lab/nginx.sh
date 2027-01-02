@@ -127,13 +127,17 @@ ok "openssl accepts the chain for a server" openssl verify -purpose sslserver -C
 ok "uninstall leaves MOS's certificate served" shows "$newmos"
 ok "and no kept key" test ! -e $ssl/plugin-certificates
 
-# Nothing kept and nginx cannot start: MOS makes new ones.
+# Nothing kept and nothing chosen: files that do not load are not the plugin's to
+# replace, even when nginx cannot start. MOS makes new ones for a missing file.
 : >$ssl/nginx.crt
 /etc/init.d/nginx stop >/dev/null 2>&1
 /etc/init.d/nginx start >/dev/null 2>&1
 ok "control: with an empty certificate nginx does not start" not shows "$newmos"
 "$bin" check
-ok "the check has MOS make new files and nginx runs" shows "$(file_fp)"
+ok "the check leaves files it did not write as they are" test ! -s $ssl/nginx.crt
+rm -f $ssl/nginx.crt
+/etc/init.d/nginx start >/dev/null 2>&1
+ok "with the file gone MOS's init script makes new ones and nginx runs" shows "$(file_fp)"
 
 # A full stick: nothing may change.
 upload "$bin" a-chain.pem a.key
