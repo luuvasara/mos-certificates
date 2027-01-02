@@ -1,6 +1,7 @@
 package cert
 
 import (
+	"crypto/sha256"
 	"crypto/x509"
 	"encoding/json"
 	"errors"
@@ -85,6 +86,12 @@ func (e *Env) Check() error {
 		return err
 	}
 	s := e.state()
+	if s.Lost && !slices.Contains(s.Noticed, "lost") {
+		e.once(&s, "lost", lostRecord)
+		if err := e.saveState(s); err != nil {
+			return err
+		}
+	}
 	f := e.readLive()
 	_, on := e.HTTPS()
 	// Nothing chosen here, and nothing for nginx to start with: that is MOS's business.
@@ -93,6 +100,10 @@ func (e *Env) Check() error {
 	}
 	leaf, err := load(Pair{Chain: f.crt, Key: f.key})
 	if err != nil {
+		if !e.wrote(s, f) {
+			e.unreadable(&s, f)
+			return e.saveState(s)
+		}
 		return e.repair(s)
 	}
 	if len(f.csr) == 0 {
@@ -103,11 +114,13 @@ func (e *Env) Check() error {
 			return err
 		}
 	}
-	if p, cur, ok := e.readKept("current.pem"); ok && ours(s.Mode) && Fingerprint(cur) != Fingerprint(leaf) {
+	// Without the kept copy nothing says that a certificate we did not put in is ours.
+	p, cur, ok := e.readKept("current.pem")
+	if byUs := slices.Contains(s.Ours, Fingerprint(leaf)); ours(s.Mode) && (ok && Fingerprint(cur) != Fingerprint(leaf) || !ok && !byUs) {
 		// Also what MOS's script signed over our request while the check was at
 		// work: MOS's root, but not a certificate that was chosen here.
-		byMOS := e.signedByMOS(leaf) && !slices.Contains(s.Ours, Fingerprint(leaf))
-		if byMOS || slices.Contains(s.Ours, Fingerprint(leaf)) {
+		byMOS := e.signedByMOS(leaf) && !byUs
+		if ok && (byMOS || byUs) {
 			// What MOS's script signed over our request is not kept as MOS's own.
 			if e.isMOS(leaf) {
 				if err := e.keep("mos.pem", Pair{Chain: f.crt, Key: f.key}); err != nil {
@@ -174,6 +187,15 @@ func (e *Env) Check() error {
 		return err
 	}
 	return e.expiry()
+}
+
+// unreadable says once that files which are not the plugin's do not load.
+func (e *Env) unreadable(s *State, f files) {
+	sum := sha256.Sum256(slices.Concat(f.crt, f.key))
+	e.once(s, fmt.Sprintf("unread %x", sum[:8]), "The certificate and key in MOS's files cannot be read by the Certificates plugin: they do not belong together, "+
+		"or are of a kind it does not support (ex. a brainpool curve). The plugin did not write them and leaves them as they are. "+
+		"If the web page does not open, put a matching pair there, or press Recreate certificates in MOS.")
+	s.Noticed = s.Noticed[max(0, len(s.Noticed)-32):]
 }
 
 func (e *Env) failed(s State, message string, err error) error {

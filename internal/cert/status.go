@@ -64,6 +64,9 @@ func (e *Env) Status(inUse string) (Status, error) {
 	if c, err := e.fetchConfig(); err == nil {
 		s.Fetch = &FetchStatus{CertURL: c.CertURL, KeyURL: c.KeyURL, CA: c.CA, CertKeyHint: hint(c.CertKey), KeyKeyHint: hint(c.KeyKey), LastOK: st.FetchOK, Problem: st.FetchProblem}
 	}
+	if st.Lost {
+		s.Problems = append(s.Problems, lostRecord)
+	}
 	cfg, err := e.ReadSettings()
 	if err != nil {
 		s.Problems = append(s.Problems, "The settings cannot be read: "+err.Error())

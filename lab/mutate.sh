@@ -42,7 +42,12 @@ internal/cert/store.go~~action := "reload"~~action := "restart"
 internal/cert/store.go~~removeIfThere(e.kept("current.pem")), removeIfThere~~removeIfThere(e.kept("none")), removeIfThere
 internal/cert/store.go~~os.RemoveAll(e.dir()), ~~
 internal/cert/store.go~~action := "restart"\n\tif !e.Running() {~~action := "restart"\n\tif false {
-internal/cert/check_run.go~~if byMOS || slices.Contains(s.Ours, Fingerprint(leaf)) {~~if true {
+internal/cert/check_run.go~~if ok && (byMOS || byUs) {~~if byUs == byUs {
+internal/cert/check_run.go~~if !e.wrote(s, f) {~~if false {
+internal/cert/check_run.go~~|| !ok && !byUs) {~~|| ok && !ok && !byUs) {
+internal/cert/store.go~~return (crtOurs || keyOurs) && crtKnown && keyKnown~~return crtOurs || keyOurs || crtKnown && !crtKnown && keyKnown
+internal/cert/store.go~~(ours(s.Mode) || s.Lost) && e.wrote(s, e.readLive()) {~~(ours(s.Mode) || s.Lost) {
+internal/cert/env.go~~return State{Mode: ModeOther, Lost: true}~~return State{Mode: ModeOther}
 internal/cert/check_run.go~~return e.repair(s)~~return nil
 internal/cert/check_run.go~~if !ours(s.Mode) && s.Mode != ModeOther && (!on || len(f.crt)+len(f.key) == 0) {~~if false && !on {
 internal/cert/check_run.go~~on && ours(s.Mode) {~~on {

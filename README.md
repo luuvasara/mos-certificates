@@ -40,17 +40,24 @@ MOS signs its own certificate with a root it makes itself, for one name. A brows
   MOS's root. You install that root once on each device. Needs no internet. Made again before it ends and when the server
   gets a new address.
 - Shows what is served now, with names, issuer, days left and fingerprint, and sends a MOS notification before it ends.
-- **Back to MOS's certificate**, any time. Uninstalling does the same and deletes the kept keys.
+- **Back to MOS's certificate**, any time. Uninstalling does the same when the certificate in use is the plugin's, and
+  deletes the kept keys.
 
 ## What it does when something is wrong
 
 - The old files are kept. After writing, nginx tests the configuration and reloads (no restart), and the plugin fetches
   the page and compares fingerprints. If anything fails, the old certificate is put back.
+- Only what the plugin wrote is replaced or removed without you asking. It knows its own certificate by the fingerprint and
+  the kept copy.
 - "Recreate certificates" pressed in MOS: yours is put back within a minute (ex. press it, wait, reload the page), with a notification once the web server is seen serving it again. The check leaves MOS's nginx script alone while it runs, and tries every minute until it succeeded.
-- The stick pulled during a write, or files that do not belong together: within a minute a kept copy is put back.
+- The stick pulled while the plugin writes: within a minute a kept copy is put back.
+- Files that do not load and that the plugin did not write, ex. a copy by hand that is half done or a kind of key it does
+  not support (brainpool): left as they are, and you are told once.
 - A full stick: nothing changes.
 - A renewal in your folder that is faulty, or has lost a name: not taken, and you are told once.
-- A certificate that something else put into MOS's files is left alone.
+- A certificate that something else put into MOS's files is left alone, also when the plugin is uninstalled.
+- The plugin's own record on the stick is damaged: you are told, and the page shows it. The certificate in use stays, and
+  it is not renewed until you choose it again.
 - A certificate manager that cannot be reached, refuses the key or hands out something faulty: the present certificate
   stays. After 72 tries in a row (three days) you are told once; the usual notification before the end comes as well.
 - A server whose clock is not set yet fetches nothing.

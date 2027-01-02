@@ -68,7 +68,12 @@ type State struct {
 	FetchOK      time.Time    `json:"fetch_ok,omitzero"`
 	FetchFails   int          `json:"fetch_fails,omitempty"` // tries in a row
 	FetchProblem string       `json:"fetch_problem,omitempty"`
+	// The record was damaged: what was chosen is not known until it is chosen again.
+	Lost bool `json:"lost,omitempty"`
 }
+
+const lostRecord = "The plugin's record of the certificate in use (plugin-certificates/state.json on the boot stick) was damaged. " +
+	"The certificate and key in MOS's files were not touched. The plugin no longer renews them or puts them back: choose the certificate again on the Certificates page."
 
 // step marks a place where a test build can stop the program, as a cut power or
 // a pulled stick would.
@@ -83,8 +88,11 @@ func (e *Env) state() State {
 	if err == nil {
 		err = json.Unmarshal(b, &s)
 	}
+	if err == nil && !ours(s.Mode) && s.Mode != ModeMOS && s.Mode != ModeOther {
+		err = errors.New("no such mode")
+	}
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return State{Mode: ModeOther} // unreadable: change nothing that works
+		return State{Mode: ModeOther, Lost: true} // unreadable: change nothing that works
 	}
 	return s
 }

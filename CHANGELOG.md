@@ -1,5 +1,12 @@
 # Changelog
 
+## 2027.102.1
+
+- Only a certificate the plugin wrote is replaced or removed without you asking. Files that do not load and are not its own (ex. a copy by hand half done, a brainpool key) are left as they are, and you are told once.
+- Uninstalling leaves a certificate that something else put into MOS's files.
+- With the kept copy lost, a certificate the plugin did not put in is no longer renewed over.
+- A damaged record of the plugin is reported, by notification and on the page, and nothing is changed until you choose again.
+
 ## 2027.101.1
 
 - Your settings stay when the plugin is installed over itself: the package no longer brings a settings file, the defaults are in the program.

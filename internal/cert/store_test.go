@@ -251,26 +251,40 @@ func TestCheckPutsOursBackAfterMOSRecreates(t *testing.T) {
 }
 
 func TestCheckHealsAHalfWrittenPair(t *testing.T) {
-	for name, damage := range map[string]func(*fake, Pair){
-		"the key is the new one, the certificate not": func(f *fake, p Pair) {
-			must(f.t, os.WriteFile(filepath.Join(f.SSL, "nginx.key"), p.Key, 0o600))
+	for name, damage := range map[string]func(*fake){
+		"a write cut after the new key": func(f *fake) {
+			saved := step
+			defer func() { step = saved }()
+			step = func(n string) {
+				if n == "before-nginx.crt" {
+					panic("cut")
+				}
+			}
+			defer func() { _ = recover() }()
+			_ = f.Install(pairFor(f.t, "second.example.org"), ModeOwn)
 		},
-		"an empty certificate": func(f *fake, p Pair) { must(f.t, os.WriteFile(filepath.Join(f.SSL, "nginx.crt"), nil, 0o600)) },
-		"no key":               func(f *fake, p Pair) { must(f.t, os.Remove(filepath.Join(f.SSL, "nginx.key"))) },
+		"an empty certificate": func(f *fake) { must(f.t, os.WriteFile(filepath.Join(f.SSL, "nginx.crt"), nil, 0o600)) },
+		"no key":               func(f *fake) { must(f.t, os.Remove(filepath.Join(f.SSL, "nginx.key"))) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newFake(t)
 			must(t, f.Install(pairFor(t, "first.example.org"), ModeOwn))
-			damage(f, pairFor(t, "second.example.org"))
+			damage(f)
 			f.running, f.served = false, nil // what a start with such files gives
 			if f.consistent() {
 				t.Fatal("control: the files are still consistent")
 			}
+			want := "first.example.org"
+			if cur, _, ok := f.readKept("current.pem"); ok {
+				leaf, err := leafOf(cur.Chain)
+				must(t, err)
+				want = leaf.Subject.CommonName // what was chosen last
+			}
 			left := filepath.Join(f.SSL, "nginx.key.new")
 			must(t, os.WriteFile(left, []byte("a key a cut write left"), 0o600))
 			must(t, f.Check())
-			if !f.consistent() || f.servedCN() != "first.example.org" || len(f.notes) != 1 {
-				t.Fatalf("served %s, notes %v", f.servedCN(), f.notes)
+			if !f.consistent() || f.servedCN() != want || len(f.notes) != 1 {
+				t.Fatalf("served %s, want %s, notes %v", f.servedCN(), want, f.notes)
 			}
 			if _, err := os.Stat(left); err == nil {
 				t.Error("the left over key is still on the stick")
@@ -279,14 +293,14 @@ func TestCheckHealsAHalfWrittenPair(t *testing.T) {
 	}
 }
 
-func TestCheckMakesNewOnesWhenNothingIsKept(t *testing.T) {
+// With nothing chosen the plugin wrote nothing: files that do not load stay.
+func TestCheckLeavesBrokenFilesItDidNotWrite(t *testing.T) {
 	f := newFake(t)
 	must(t, os.WriteFile(filepath.Join(f.SSL, "nginx.crt"), nil, 0o600))
-	must(t, os.WriteFile(filepath.Join(f.Live, "nginx.crt"), nil, 0o600))
-	f.running, f.served = false, nil
+	key := f.file("nginx.key")
 	must(t, f.Check())
-	if !f.consistent() || f.servedCN() != "MOSlocal" || len(f.notes) != 1 {
-		t.Fatalf("served %s, notes %v", f.servedCN(), f.notes)
+	if len(f.calls) != 0 || !bytes.Equal(key, f.file("nginx.key")) || len(f.notes) != 1 {
+		t.Fatalf("calls %v, notes %v", f.calls, f.notes)
 	}
 }
 

@@ -58,6 +58,43 @@ func (e *Env) readKept(name string) (Pair, *x509.Certificate, bool) {
 	return p, leaf, err == nil
 }
 
+// blocks is what the PEM blocks of one kind hold: certificates, or everything else.
+func blocks(b []byte, certificates bool) []byte {
+	var out []byte
+	for block, rest := pem.Decode(b); block != nil; block, rest = pem.Decode(rest) {
+		if (block.Type == "CERTIFICATE") == certificates {
+			out = append(out, block.Bytes...)
+		}
+	}
+	return out
+}
+
+// wrote says whether what lies in MOS's files is the plugin's doing; only then is
+// it replaced or removed without the person asking. A pair that loads is judged
+// by its certificate. One that does not may be what a cut write of ours left: at
+// least one file is what we put in, and the other is that too or a copy we kept.
+func (e *Env) wrote(s State, f files) bool {
+	cur, curLeaf, hasCur := e.readKept("current.pem")
+	if leaf, err := load(Pair{Chain: f.crt, Key: f.key}); err == nil {
+		return slices.Contains(s.Ours, Fingerprint(leaf)) || hasCur && Fingerprint(curLeaf) == Fingerprint(leaf)
+	}
+	if len(f.crt)+len(f.key) == 0 {
+		return ours(s.Mode) // nothing there to lose
+	}
+	leaf, err := leafOf(f.crt)
+	crtOurs := err == nil && slices.Contains(s.Ours, Fingerprint(leaf)) ||
+		hasCur && len(f.crt) > 0 && bytes.Equal(blocks(f.crt, true), blocks(cur.Chain, true))
+	keyOurs := hasCur && len(f.key) > 0 && bytes.Equal(blocks(f.key, false), blocks(cur.Key, false))
+	crtKnown, keyKnown := crtOurs || len(f.crt) == 0, keyOurs || len(f.key) == 0
+	for _, n := range []string{"previous.pem", "mos.pem"} {
+		if p, _, ok := e.readKept(n); ok {
+			crtKnown = crtKnown || bytes.Equal(blocks(f.crt, true), blocks(p.Chain, true))
+			keyKnown = keyKnown || bytes.Equal(blocks(f.key, false), blocks(p.Key, false))
+		}
+	}
+	return (crtOurs || keyOurs) && crtKnown && keyKnown
+}
+
 func (e *Env) keep(name string, p Pair) error {
 	if err := os.MkdirAll(e.dir(), 0o700); err != nil {
 		return err
@@ -275,7 +312,7 @@ func (e *Env) Install(p Pair, mode string) error {
 	if err := e.apply(next); err != nil {
 		return back(err)
 	}
-	s.Mode, s.Noticed, s.Unproven = mode, nil, ""
+	s.Mode, s.Noticed, s.Unproven, s.Lost = mode, nil, "", false
 	if mode != ModeFetch {
 		s.FetchTried, s.FetchOK, s.FetchFails, s.FetchProblem = time.Time{}, time.Time{}, 0, ""
 	}
@@ -309,7 +346,7 @@ func (e *Env) RestoreMOS() error {
 	} else {
 		// No usable copy: without the files MOS makes new ones when nginx starts.
 		s := e.state()
-		s.Mode = ModeMOS
+		s.Mode, s.Lost = ModeMOS, false
 		if err := e.saveState(s); err != nil {
 			return err
 		}
@@ -348,9 +385,10 @@ func (e *Env) regenerate() error {
 	return nil
 }
 
-// Remove is for uninstalling: MOS's own certificate again, and no key left behind.
+// Remove is for uninstalling: MOS's own certificate again in place of ours, and
+// no kept key left behind. A certificate something else put there stays.
 func (e *Env) Remove() error {
-	if ours(e.state().Mode) {
+	if s := e.state(); (ours(s.Mode) || s.Lost) && e.wrote(s, e.readLive()) {
 		if err := e.RestoreMOS(); err != nil {
 			return err
 		}
