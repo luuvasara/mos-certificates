@@ -54,6 +54,9 @@ MOS signs its own certificate with a root it makes itself, for one name. A brows
 - Files that do not load and that the plugin did not write, ex. a copy by hand that is half done or a kind of key it does
   not support (brainpool): left as they are, and you are told once.
 - A full stick: nothing changes.
+- The web server does not take a certificate up, ex. another line of its configuration is faulty, or this server's own
+  certificate cannot be made again: you are told once, and the rest goes on. The folder and the certificate manager are
+  still looked at, and the notification before the end still comes.
 - A renewal in your folder that is faulty, or has lost a name: not taken, and you are told once.
 - A certificate that something else put into MOS's files is left alone, also when the plugin is uninstalled.
 - The plugin's own record on the stick is damaged: you are told, and the page shows it. The certificate in use stays, and

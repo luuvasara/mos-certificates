@@ -147,6 +147,9 @@ func (e *Env) Check() error {
 			return e.saveState(s)
 		}
 	}
+	// From here on a step that fails is kept and given back at the end: the ones
+	// after it, and the warning before the end, do not depend on it.
+	var broken error
 	// The files are right but nginx shows something else, ex. a reload that was cut
 	// off or reached no process; or a put back that is not proven yet.
 	if addr, on := e.HTTPS(); on && ours(s.Mode) {
@@ -157,11 +160,12 @@ func (e *Env) Check() error {
 				if s.Unproven != "" {
 					what = "Your certificate could not be put back yet, it is tried again every minute: "
 				}
-				return e.failed(s, what+err.Error(), err)
+				e.once(&s, "failed", what+err.Error())
+				broken = err
 			}
 		}
 	}
-	if s.Unproven != "" { // with HTTPS off there is nothing to see
+	if s.Unproven != "" && broken == nil { // with HTTPS off there is nothing to see
 		e.notify(s.Unproven, "normal")
 		s.Unproven = ""
 		s.Noticed = slices.DeleteFunc(s.Noticed, func(k string) bool { return k == "failed" })
@@ -179,14 +183,16 @@ func (e *Env) Check() error {
 			return err
 		}
 		if err := e.refreshLocal(leaf); err != nil {
-			return e.failed(s, "This server's certificate could not be made again: "+err.Error(), err)
+			e.once(&s, "failed", "This server's certificate could not be made again: "+err.Error())
+			broken = errors.Join(broken, err)
+		} else {
+			s = e.state()
 		}
-		s = e.state()
 	}
 	if err := e.saveState(s); err != nil {
-		return err
+		return errors.Join(broken, err)
 	}
-	return e.expiry()
+	return errors.Join(broken, e.expiry())
 }
 
 // unreadable says once that files which are not the plugin's do not load.

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- When the web server does not take a certificate up, or this server's own certificate cannot be made again, the other steps still run: the folder and the certificate manager are still looked at, and you are still warned before the certificate ends.
+
 ## 2027.102.1
 
 - The check that runs every minute puts your certificate into use again. Started by cron it did not find nginx, so a certificate was not put back after "Recreate certificates", and a renewed or fetched one was not taken into use; only the buttons on the page worked.
